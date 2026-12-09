@@ -1,0 +1,3 @@
+/target/
+# The website that `make check-website` clones.
+/.cache/

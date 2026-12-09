@@ -4,7 +4,7 @@ set -eu
 tag=$1
 runtime=$2
 out=$3
-version=${tag#generator-v}
+version=${tag#v}
 platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$runtime")
 case "$platform" in linux/amd64 | linux/arm64) arch=${platform#linux/} ;; *) echo "unsupported platform: $platform" >&2; exit 1 ;; esac
 actual=$(docker run --rm --network none "$runtime" edu --version)

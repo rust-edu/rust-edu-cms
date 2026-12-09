@@ -1,0 +1,34 @@
+# Weekly pull requests that keep the pins current: the actions, whose pins are commits with their
+# version in a comment on the same line, in one pull request; and the images of the Dockerfile with
+# rust-toolchain.toml in another. The Dockerfile's Rust image and rust-toolchain.toml name the same
+# Rust (`make check` fails when they differ), so they form one group, and a Rust release bumps both
+# in one pull request once it is a week old.
+version: 2
+
+multi-ecosystem-groups:
+  rust:
+    schedule:
+      interval: "weekly"
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    cooldown:
+      default-days: 7
+    patterns: ["*"]
+    multi-ecosystem-group: "rust"
+
+  - package-ecosystem: "rust-toolchain"
+    directory: "/"
+    cooldown:
+      default-days: 7
+    patterns: ["*"]
+    multi-ecosystem-group: "rust"

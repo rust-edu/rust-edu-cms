@@ -1,0 +1,42 @@
+name: ci
+
+# For each pull request and each push to main: `make check` (the lockfile, the Rust pins, the format,
+# the lints and the tests, offline), then rust-edu.org checked with the edu of this commit. The
+# rules of main require the status of the `check` job. On a pull request, a changed Rust pin must
+# also be a week old.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge of the pull request into main, and its two parents: enough for the cooldown
+          # to compare the pins with main.
+          fetch-depth: 2
+      - name: Check the cooldown for changed Rust pins
+        if: github.event_name == 'pull_request'
+        env:
+          RUST_COOLDOWN_BASE: ${{ github.event.pull_request.base.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: make guard-rust-cooldown
+      # With no name, rustup installs the toolchain of rust-toolchain.toml, with its components.
+      - name: Install the Rust of rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - name: Check the lockfile, the format, the lints and the tests
+        run: make check
+      - name: Check rust-edu.org with this edu
+        run: make check-website

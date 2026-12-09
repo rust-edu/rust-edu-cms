@@ -1,13 +1,17 @@
-name: Release the generator
+name: Release edu
 run-name: Release ${{ inputs.tag || github.ref_name }}
 
+# A `v*` tag on main publishes that commit: static Linux archives of edu on the GitHub Release and
+# the multi-arch image ghcr.io/rust-edu/edu, after the tagged workspace passes its checks and the
+# website passes its own with the image. The tooling of main builds it, so that a fix of the release
+# tooling also publishes an older tag.
 on:
   push:
-    tags: ['generator-v*']
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing generator-v tag on main
+        description: Existing v tag on main, such as v0.2.0
         required: true
         type: string
 
@@ -15,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: generator-release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -39,7 +43,7 @@ jobs:
         env:
           PUSH_COMMIT: ${{ github.event_name == 'push' && github.sha || '' }}
         run: |
-          commit=$(sh scripts/generator-release-commit.sh "$RELEASE_TAG" "$PUSH_COMMIT")
+          commit=$(sh scripts/release-commit.sh "$RELEASE_TAG" "$PUSH_COMMIT")
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/edu" >> "$GITHUB_OUTPUT"
 
@@ -61,10 +65,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # With no name, rustup installs the toolchain of rust-toolchain.toml, with its components.
+      - name: Install the Rust of rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
       - name: Run the offline checks and package the tagged workspace
         run: |
           git worktree add --detach "$RUNNER_TEMP/tagged" "$RELEASE_COMMIT"
-          make release-artifacts STATIC_WORKSPACE="$RUNNER_TEMP/tagged/generator" RELEASE_DIR="$RUNNER_TEMP/dist"
+          make release-artifacts WORKSPACE="$RUNNER_TEMP/tagged" RELEASE_DIR="$RUNNER_TEMP/dist"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.arch }}
@@ -102,9 +109,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_DIR: ${{ runner.temp }}/dist
         run: |
-          sh scripts/generator-release-commit.sh "$RELEASE_TAG" "$RELEASE_COMMIT"
+          sh scripts/release-commit.sh "$RELEASE_TAG" "$RELEASE_COMMIT"
           printf '%s' "$GH_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          bash scripts/publish-generator.sh
+          bash scripts/publish-release.sh
 
   verify:
     needs: [source, publish]
@@ -125,4 +132,4 @@ jobs:
           IMAGE: ${{ needs.source.outputs.image }}
           DIGEST: ${{ needs.publish.outputs.digest }}
           ARCH: ${{ matrix.arch }}
-        run: bash tests/verify-generator-release.sh "$RELEASE_TAG" "$IMAGE" "$DIGEST" "$ARCH"
+        run: bash tests/verify-release.sh "$RELEASE_TAG" "$IMAGE" "$DIGEST" "$ARCH"

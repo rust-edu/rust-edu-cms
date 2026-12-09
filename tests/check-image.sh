@@ -1,10 +1,19 @@
 #!/bin/sh
-# Exercise both sites with the same static executable used by the scratch server.
+# Exercise the fixture site of WORKSPACE and the website with the static executable of the runtime
+# image, offline: check, build and serve each, and for the website also its fork feed IDs and two
+# builds that must be the same, as the website's own checks run them.
+#
+#   sh tests/check-image.sh WORKSPACE WEBSITE RUNTIME SERVE
 set -eu
+if [ "$#" -ne 4 ]; then
+    echo 'usage: sh tests/check-image.sh WORKSPACE WEBSITE RUNTIME SERVE' >&2
+    exit 1
+fi
 workspace=$1
-runtime=$2
-serve=$3
-work=$(mktemp -d "${TMPDIR:-/tmp}/edu-static.XXXXXXXX")
+website=$2
+runtime=$3
+serve=$4
+work=$(mktemp -d "${TMPDIR:-/tmp}/edu-image.XXXXXXXX")
 server=
 cleanup() {
     if [ -n "$server" ]; then docker rm -f "$server" >/dev/null 2>&1 || :; fi
@@ -14,14 +23,21 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
 mkdir "$work/website"
-cp -R content layouts static site.yaml urls.yaml "$work/website/"
-for site in "$workspace/crates/site/tests/sites/valid" "$work/website"; do
+for input in content layouts static site.yaml urls.yaml tests rust-toolchain.toml; do
+    if [ -e "$website/$input" ]; then cp -R "$website/$input" "$work/website/"; fi
+done
+work=$(cd "$work" && pwd -P)
+for site in "$(cd "$workspace" && pwd -P)/crates/site/tests/sites/valid" "$work/website"; do
     echo "Testing check, build and serve with $site"
     docker run --rm --network none --mount "type=bind,src=$site,dst=/input,readonly" \
         "$runtime" sh -ec '
             mkdir /tmp/site && cd /tmp/site
             cp -R /input/. .
             edu check >&2
+            if [ -f tests/check-feed-ids.sh ]; then
+                sh tests/check-feed-ids.sh edu >&2
+                edu build >&2 && mv public /tmp/first && edu build >&2 && diff -r /tmp/first public >&2
+            fi
             edu build --drafts >&2
             cat public/index.html
         ' > "$work/built"

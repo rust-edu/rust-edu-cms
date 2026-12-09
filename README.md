@@ -4,13 +4,19 @@
 library. Three smaller libraries handle Markdown, YAML and HTML templates. All four use the Rust
 standard library and share a version in [Cargo.toml](Cargo.toml).
 
+`edu` builds <https://rust-edu.org/>, whose pages live in
+[rust-edu/rust-edu.github.io](https://github.com/rust-edu/rust-edu.github.io). The generator moved here from that
+repository on 2026-12-09, with its history; its earlier pull requests and issues stay there, so a commit message
+that names `rust-edu.github.io#60` means pull request 60 of that repository.
+
 ## Install and build a site
 
 ### Download the Linux CLI or container
 
-The GitHub Release for each generator tag includes static Linux binaries for x86-64 (`amd64`) and ARM64
-(`arm64`). To download and verify the x86-64 binary in an empty directory, run the following on Linux.
-Set `arch=arm64` for ARM64. [Release downloads](https://github.com/rust-edu/rust-edu.github.io/releases/tag/generator-v0.1.1)
+Each release includes static Linux binaries for x86-64 (`amd64`) and ARM64 (`arm64`). Releases up to 0.1.1 were
+published from the website repository, as its `generator-v*` tags; later ones are the `v*` tags of this repository.
+To download and verify the x86-64 binary of 0.1.1 in an empty directory, run the following on Linux. Set
+`arch=arm64` for ARM64. [Release downloads](https://github.com/rust-edu/rust-edu.github.io/releases/tag/generator-v0.1.1)
 
 ```sh
 version=0.1.1
@@ -25,8 +31,11 @@ sha256sum --check edu.sha256
 ./edu --version
 ```
 
+For a release of this repository, use `base=https://github.com/rust-edu/rust-edu-cms/releases/download/v$version`.
+
 Docker selects the appropriate Linux image on x86-64 and ARM64, including Apple Silicon. The release
-provides the full image reference by digest, which works with an empty Docker login configuration.
+provides the full image reference by digest, which works with an empty Docker login configuration once the
+`edu` package is public.
 
 ```sh
 curl -fLo image-digest.txt "$base/image-digest.txt"
@@ -40,12 +49,12 @@ With Rust 1.99 or later, install version 0.1.1 from the tagged Git repository. T
 `edu-site` and the installed command is `edu`.
 
 ```sh
-cargo install --git https://github.com/rust-edu/rust-edu.github.io --tag generator-v0.1.1 --locked edu-site
+cargo install --git https://github.com/rust-edu/rust-edu-cms --tag v0.1.1 --locked edu-site
 edu --version
 ```
 
 The version command prints `edu 0.1.1`. Cargo installs it in its bin directory, usually `~/.cargo/bin`.
-To install from a local checkout instead, run this in `generator/`.
+To install from a local checkout instead, run this in the checkout, or run `make install`.
 
 ```sh
 cargo install --path crates/site --locked --offline
@@ -55,11 +64,11 @@ Run `edu` in the site directory containing `site.yaml`, `content/` and `layouts/
 [example fixture](crates/site/tests/sites/valid) after installing from Git, get a copy of the release:
 
 ```sh
-git clone --depth 1 --branch generator-v0.1.1 https://github.com/rust-edu/rust-edu.github.io
-cd rust-edu.github.io/generator
+git clone --depth 1 --branch v0.1.1 https://github.com/rust-edu/rust-edu-cms
+cd rust-edu-cms
 ```
 
-From `generator/`, copy the fixture to a new directory and build it there.
+From the checkout, copy the fixture to a new directory and build it there.
 
 ```sh
 example_dir=$(mktemp -d)
@@ -84,7 +93,7 @@ at the same tag.
 
 ```toml
 [dependencies]
-edu-markdown = { git = "https://github.com/rust-edu/rust-edu.github.io", tag = "generator-v0.1.1" }
+edu-markdown = { git = "https://github.com/rust-edu/rust-edu-cms", tag = "v0.1.1" }
 ```
 
 Try it in `src/main.rs`. Running `cargo run` prints `<p>Hello, <strong>Rust</strong>!</p>`.
@@ -101,12 +110,12 @@ The same Git URL and tag work for `edu-site`, `edu-template`, and `edu-yaml`.
 
 ### Use a local checkout
 
-For a Cargo project next to a checkout named `rust-edu.github.io`, add this dependency to its
+For a Cargo project next to a checkout named `rust-edu-cms`, add this dependency to its
 `Cargo.toml`. Adjust the relative path if the checkout lives elsewhere.
 
 ```toml
 [dependencies]
-edu-site = { path = "../rust-edu.github.io/generator/crates/site" }
+edu-site = { path = "../rust-edu-cms/crates/site" }
 ```
 
 The CLI uses its working directory as the site root. A Rust caller passes the site root and an
@@ -131,17 +140,44 @@ The other packages work as path dependencies in the same way.
 | `edu-yaml` | [crates/yaml](crates/yaml) | `parse` reads YAML and `parse_front_matter` reads a page header. |
 | `edu-template` | [crates/template](crates/template) | `Template::parse` and `Template::render` render a layout from a `Value` tree. |
 
-## Run the generator tests
+## Change the generator
 
-Run the following commands from `generator/`. The repository root supplies the shared `rust-toolchain.toml`.
-For a standalone copy, place that file above the workspace or select the same toolchain with rustup.
+Run the checks from the repository root. `rust-toolchain.toml` selects the Rust they use. Each needs Rust; the
+cooldown test also needs Ruby, and the image commands need Docker.
+
+| Command | What it does |
+|---|---|
+| `make check` | Checks the lockfile (only the four crates, none from elsewhere), that the `Dockerfile` and `rust-toolchain.toml` name the same Rust, the format, the lints and the tests, offline, and tests the release tag and Rust cooldown scripts. Run it before proposing a change. |
+| `make check-website` | Clones rust-edu.org's `main` into `.cache/website` and checks it with the `edu` of this checkout: every page and link, the feed IDs of a fork, and two builds that must be the same. `WEBSITE=../rust-edu.github.io` uses a checkout of your own instead. |
+| `make guard-rust-cooldown` | Checks that a changed Rust pin is at least a week old, against `origin/main` or `RUST_COOLDOWN_BASE`. |
+| `make install` | Installs `edu` from this checkout. |
+| `make test-image` | Builds the static Linux images of the `Dockerfile` and checks, builds and serves the fixture site and the website with them. |
+
+CI runs `make check` and `make check-website` for each pull request and push to `main`, and the cooldown for each
+pull request; the rules of `main` require its `check` status. A change that tightens a check of `edu` fails
+`make check-website` until the website's content passes it: fix the content in a pull request there first.
+
+To preview the website with your change, run this from a website checkout beside this one; the website's
+`make serve-candidate CANDIDATE=../rust-edu-cms` does the same.
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked --offline -- -D warnings
-cargo test --workspace --locked --offline
+cargo run --manifest-path ../rust-edu-cms/Cargo.toml -p edu-site -- serve --drafts
 ```
 
-To test generator edits against rust-edu.org, run `make check-generator` from the website repository root.
-Use `make serve-candidate` there for an interactive preview. The website's checks, previews and deploy use the
-release commit in `generator.rev`; see [How builds select the generator](../README.md#how-builds-select-the-generator).
+## Release
+
+1. Merge the change into `main`.
+2. Set `[workspace.package] version` in `Cargo.toml`, `Cargo.lock` and the install commands of this README to the
+   next version, such as `0.2.0`, and merge that.
+3. Tag the merged commit with an annotated tag, `git tag -a v0.2.0 -m 'edu 0.2.0'`, and push the tag. **Release edu**
+   checks the tagged workspace offline on x86-64 and ARM64 Linux, checks, builds and serves the fixture site and
+   rust-edu.org with the image, publishes `ghcr.io/rust-edu/edu` and attaches the two CLI archives, `SHA256SUMS`
+   and `image-digest.txt` to the GitHub Release. Its last jobs pull by digest and verify the downloads anonymously.
+   To publish an existing tag again, run **Actions → Release edu → Run workflow** from `main` and enter the tag.
+4. In the website repository, open a pull request that writes the full ID of the tagged commit into
+   `generator.rev`. Its checks and its preview use the new release; to roll back, write the previous one back.
+
+The `edu` package in the organization's GitHub Packages is shared with the website repository, which published
+0.1.0 and 0.1.1. For this repository's workflow to push to it, a package admin adds `rust-edu-cms` with the
+**Write** role under **Package settings → Manage Actions access**, and for anonymous pulls sets the package's
+visibility to **Public**. [Package settings](https://github.com/orgs/rust-edu/packages/container/edu/settings)

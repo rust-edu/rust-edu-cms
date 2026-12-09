@@ -5,7 +5,7 @@ tag=$1
 image=$2
 digest=$3
 arch=$4
-version=${tag#generator-v}
+version=${tag#v}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"

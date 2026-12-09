@@ -2,7 +2,7 @@
 # The release job supplies GH_TOKEN and logs in to GHCR only after both native builds pass.
 set -euo pipefail
 cd "$RELEASE_DIR"
-version=${RELEASE_TAG#generator-v}
+version=${RELEASE_TAG#v}
 image_tag=${version//+/_}
 ref="$RELEASE_IMAGE:$image_tag"
 archives=("edu-$version-linux-amd64.tar.gz" "edu-$version-linux-arm64.tar.gz")

@@ -1,5 +1,8 @@
-# The named context supplies either the website pin or the tagged release workspace.
-# Without that context, COPY fails on the empty stage.
+# The static Linux edu of a release: `runtime`, the image that releases publish, and `serve`, a
+# preview server. `make image` builds both from this checkout; a release builds them from the tagged
+# commit. The named context `generator` supplies that workspace; without it, COPY fails on the empty
+# stage. The tag names the Rust of rust-toolchain.toml (`make check` fails when they differ), and the
+# digests pin the images, since tags are re-pushed.
 FROM scratch AS generator
 
 FROM rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS compiler
@@ -32,6 +35,7 @@ WORKDIR /site
 EXPOSE 1111
 CMD ["/usr/local/bin/edu", "serve", "--drafts", "--bind", "0.0.0.0:1111"]
 
-# The production check stage expects /src/rust-toolchain.toml for its feed test.
+# The website's check stage ran its feed test in /src, which copies /src/rust-toolchain.toml; the
+# released images carry the file there.
 FROM busybox:1.37.0-musl@sha256:f6a95d611e0a8780fabdb2aec43e31275b2720dfefa3e41b16835bfc42454478 AS runtime
 COPY --from=compiler /out/ /

@@ -1,7 +1,8 @@
-# Build context for the standalone workspace.
+# An allowlist: the build sees only what the Dockerfile copies, never .git, target/ or .cache/.
 *
 !Cargo.toml
 !Cargo.lock
 !clippy.toml
 !rustfmt.toml
+!rust-toolchain.toml
 !crates
