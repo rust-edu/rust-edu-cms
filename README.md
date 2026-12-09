@@ -166,15 +166,23 @@ cargo run --manifest-path ../rust-edu-cms/Cargo.toml -p edu-site -- serve --draf
 
 1. Set `[workspace.package] version` in `Cargo.toml`, update `Cargo.lock` and the install commands in this README,
    and merge those changes into `main` through a pull request.
-2. From a checkout of that merged commit, create and push an annotated tag. For version `0.2.0`, run
-   `git tag -a v0.2.0 -m 'edu-cms 0.2.0'` and `git push origin v0.2.0`.
-   Creating the tag starts **Release edu-cms**. On x86-64 and ARM64 Linux it runs the workspace tests and checks,
-   builds and serves both the fixture site and rust-edu.org. It publishes one multi-architecture image version, such as
-   `ghcr.io/rust-edu/edu-cms:0.2.0`, and attaches both CLI archives, `SHA256SUMS` and `image-digest.txt`
-   to the GitHub Release. The `release` deployment links to that release. To retry a failure, re-run the failed
-   jobs from the original tag's Actions run.
-3. To adopt the release on rust-edu.org, open a pull request in the website repository that writes the full ID of
+2. In GitHub, open **Actions → Create release tag → Run workflow**. Select `main`, enter the version tag
+   (for example, `v0.2.0`), and click **Run workflow**. The workflow checks the version in `Cargo.toml`,
+   creates an annotated tag at the selected commit, then uses GitHub's built-in token to start **Release edu-cms**
+   on that tag. [Create release tag](https://github.com/rust-edu/rust-edu-cms/actions/workflows/create-release-tag.yml)
+3. Follow **Release edu-cms** in Actions. It tests the workspace, builds and serves both the fixture site and
+   rust-edu.org on x86-64 and ARM64 Linux, then publishes one image version such as `ghcr.io/rust-edu/edu-cms:0.2.0`.
+   The GitHub Release includes both CLI archives, `SHA256SUMS` and `image-digest.txt`. The `release` deployment
+   links to that release. [Release runs](https://github.com/rust-edu/rust-edu-cms/actions/workflows/release.yml)
+4. To adopt the release on rust-edu.org, open a pull request in the website repository that writes the full ID of
    the tagged commit into `generator.rev`. To roll back, restore the previous ID.
+
+To create the tag from a checkout of the merged commit, run `git tag -a v0.2.0 -m 'edu-cms 0.2.0'` and
+`git push origin v0.2.0`. A maintainer's tag push starts the same release workflow.
+
+If tag creation or dispatch fails, open the original **Create release tag** run and select **Re-run failed jobs**.
+A retry can reuse the tag created by that run. For a build or publishing failure, re-run the failed jobs in
+the original **Release edu-cms** run.
 
 The first tag published by this workflow creates the `edu-cms` container package. GitHub creates new
 container packages as private. To allow anonymous pulls, a package admin can set its visibility to **Public**.
