@@ -22,7 +22,7 @@ git tag v0.2.1
 git push -q origin main refs/tags/v0.1.0
 
 reject() {
-    if sh "$@" >/dev/null 2>&1; then echo "unexpectedly accepted $*" >&2; exit 1; fi
+    if sh "$@" >/dev/null 2>"$repo/error"; then echo "unexpectedly accepted $*" >&2; exit 1; fi
 }
 test "$(sh "$resolve" v0.1.0 "$first")" = "$first"
 test "$(sh "$resolve" v0.1.0 "$(git rev-parse refs/tags/v0.1.0)")" = "$first"
@@ -42,6 +42,8 @@ test "$(sh "$resolve" v1.0.0 "$second" "$object" 41)" = "$second"
 reject "$resolve" v1.0.0 "$second" "$(git rev-parse refs/tags/v0.2.0)" 41
 reject "$resolve" v1.0.0 "$second" "$object" 42
 reject "$create" v1.1.0 1.0.0 42
+grep -Fq 'This run requested v1.1.0. Cargo.toml at this commit declares version 1.0.0.' "$repo/error"
+grep -Fq 'start a new Create release tag run on main' "$repo/error"
 reject "$create" v0.2.0 0.2.0 42
 reject "$create" v0.2.1 0.2.1 42
 reject "$create" v1.0.0 1.0.0 42

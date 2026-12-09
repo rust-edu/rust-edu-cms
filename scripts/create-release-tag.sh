@@ -6,7 +6,9 @@ version=$2
 run_id=$3
 ref="refs/tags/$tag"
 if [ "$tag" != "v$version" ]; then
-    echo "Cargo.toml declares version $version. Enter v$version as the release tag." >&2
+    printf 'This run requested %s. Cargo.toml at this commit declares version %s.\n' "$tag" "$version" >&2
+    echo 'To release a new version, merge a PR updating Cargo.toml, Cargo.lock and the README install examples.' >&2
+    echo 'Then start a new Create release tag run on main.' >&2
     exit 1
 fi
 case "$run_id" in ''|*[!0-9]*) echo "expected the numeric Actions run ID" >&2; exit 1 ;; esac
