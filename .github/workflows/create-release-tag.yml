@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Annotated tag matching the workspace version, e.g. v0.2.0
+        description: Release tag (v followed by the workspace version already merged into main)
         required: true
         type: string
 

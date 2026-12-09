@@ -56,13 +56,13 @@ Releases through `0.1.1` provide the earlier `edu` executable, from source only:
 `cargo install --git https://github.com/rust-edu/rust-edu-cms --tag v0.1.1 --locked edu-site`.
 
 ```sh
-cargo install --git https://github.com/rust-edu/rust-edu-cms --tag v0.2.0 --locked --bin edu-cms edu-site
+cargo install --git https://github.com/rust-edu/rust-edu-cms --tag v0.2.1 --locked --bin edu-cms edu-site
 ```
 
 On Linux, download and verify the archive in an empty directory. Use `arch=arm64` for ARM64.
 
 ```sh
-version=0.2.0
+version=0.2.1
 arch=amd64
 base=https://github.com/rust-edu/rust-edu-cms/releases/download/v$version
 archive=edu-cms-$version-linux-$arch.tar.gz
@@ -92,7 +92,7 @@ at the same tag.
 
 ```toml
 [dependencies]
-edu-markdown = { git = "https://github.com/rust-edu/rust-edu-cms", tag = "v0.2.0" }
+edu-markdown = { git = "https://github.com/rust-edu/rust-edu-cms", tag = "v0.2.1" }
 ```
 
 Try it in `src/main.rs`. Running `cargo run` prints `<p>Hello, <strong>Rust</strong>!</p>`.
@@ -171,22 +171,22 @@ cargo run --manifest-path ../rust-edu-cms/Cargo.toml -p edu-site -- serve --draf
 1. Set `[workspace.package] version` in `Cargo.toml`, update `Cargo.lock` and the install commands in this README,
    and merge those changes into `main` through a pull request.
 2. In GitHub, open **Actions → Create release tag → Run workflow**. Select `main`, enter the version tag
-   (for example, `v0.2.0`), and click **Run workflow**. The workflow checks the version in `Cargo.toml`,
+   (for example, `v0.2.1`), and click **Run workflow**. The workflow checks the version in `Cargo.toml`,
    creates an annotated tag at the selected commit, then uses GitHub's built-in token to start **Release edu-cms**
    on that tag. [Create release tag](https://github.com/rust-edu/rust-edu-cms/actions/workflows/create-release-tag.yml)
 3. Follow **Release edu-cms** in Actions. It tests the workspace, builds and serves both the fixture site and
-   rust-edu.org on x86-64 and ARM64 Linux, then publishes one image version such as `ghcr.io/rust-edu/edu-cms:0.2.0`.
+   rust-edu.org on x86-64 and ARM64 Linux, then publishes one image version such as `ghcr.io/rust-edu/edu-cms:0.2.1`.
    The GitHub Release includes both CLI archives, `SHA256SUMS` and `image-digest.txt`. The `release` deployment
    links to that release. [Release runs](https://github.com/rust-edu/rust-edu-cms/actions/workflows/release.yml)
 4. To adopt the release on rust-edu.org, open a pull request in the website repository that writes the full ID of
    the tagged commit into `generator.rev`. To roll back, restore the previous ID.
 
-To create the tag from a checkout of the merged commit, run `git tag -a v0.2.0 -m 'edu-cms 0.2.0'` and
-`git push origin v0.2.0`. A maintainer's tag push starts the same release workflow.
+To create the tag from a checkout of the merged commit, run `git tag -a v0.2.1 -m 'edu-cms 0.2.1'` and
+`git push origin v0.2.1`. A maintainer's tag push starts the same release workflow.
 
-If tag creation or dispatch fails, open the original **Create release tag** run and select **Re-run failed jobs**.
-A retry can reuse the tag created by that run. For a build or publishing failure, re-run the failed jobs in
-the original **Release edu-cms** run.
+If the requested tag differs from the workspace version, merge the version change and start a new
+**Create release tag** run on `main`. **Re-run failed jobs** uses the original commit. Use it for a
+temporary tag creation or dispatch failure, or in **Release edu-cms** to retry a failed build or publication.
 
 The first tag published by this workflow creates the `edu-cms` container package. GitHub creates new
 container packages as private. To allow anonymous pulls, a package admin can set its visibility to **Public**.
