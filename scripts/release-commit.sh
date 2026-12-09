@@ -1,5 +1,5 @@
 #!/bin/sh
-# Print the commit of an existing release tag after checking its name and main ancestry.
+# Print the commit of an annotated release tag after checking its name and main ancestry.
 set -eu
 tag=$1
 expected=${2-}
@@ -7,6 +7,10 @@ version=${tag#v}
 case "$tag" in v[0-9]*) ;; *) echo "expected a v version tag, such as v0.2.0: $tag" >&2; exit 1 ;; esac
 case "$version" in *[!a-zA-Z0-9.+-]*) echo "invalid edu version: $version" >&2; exit 1 ;; esac
 commit=$(git rev-parse --verify "refs/tags/$tag^{commit}")
+if [ "$(git cat-file -t "refs/tags/$tag")" != tag ]; then
+    echo "$tag must be annotated (use git tag -a)" >&2
+    exit 1
+fi
 if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
     echo "$tag must point to a commit on origin/main (fetch its full history)" >&2
     exit 1

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on a clean Linux host of the requested architecture, using only public URLs.
+# Run on a clean Linux host of the requested architecture. Public packages are pulled anonymously.
 set -euo pipefail
 tag=$1
 image=$2
@@ -22,9 +22,16 @@ sha256sum --check edu.sha256
 test "$(./edu --version)" = "edu $version"
 
 test "$(cat image-digest.txt)" = "$image@$digest"
+case "${PACKAGE_VISIBILITY-public}" in
+    public) ;;
+    private|internal)
+        printf '%s' "$GH_TOKEN" | docker login "${image%%/*}" --username "$GITHUB_ACTOR" --password-stdin
+        ;;
+    *) echo "Unknown package visibility: $PACKAGE_VISIBILITY" >&2; exit 1 ;;
+esac
 docker pull --platform "linux/$arch" "$image@$digest"
 docker buildx imagetools inspect "$image:${version//+/_}" --format '{{json .Manifest}}' |
     jq -e --arg digest "$digest" '.digest == $digest and ([.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64","linux/arm64"])' >/dev/null
 docker run --rm --network none "$image@$digest" cat /usr/local/bin/edu > image-edu
 cmp edu image-edu
-echo "Verified $tag for linux/$arch and anonymously pulled $image@$digest"
+echo "Verified $tag for linux/$arch against $image@$digest"
