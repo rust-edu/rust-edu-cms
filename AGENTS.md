@@ -29,7 +29,8 @@ this one in its `generator.rev`.
 - `docs/`: the generator guide and, in `docs/design/`, historical plans and research notes.
 - `scripts/`: the lockfile guard, the Rust cooldown, the website fetch and the release scripts. `tests/`: their
   tests, the website check and the image check.
-- `.github/workflows/`: `ci.yml` (`make check` and `make check-website`) and `release.yml` (publishes a `v*` tag).
+- `.github/workflows/`: `ci.yml` runs the checks, `create-release-tag.yml` provides the Actions button to tag
+  a commit on `main`, and `release.yml` publishes from the version tag.
 - `target/` and `.cache/`: Cargo's build output and the cloned website, ignored by git. **Never edit them.**
 
 ## Commands and workflow
@@ -48,8 +49,8 @@ this one in its `generator.rev`.
   status passes. Structure the PR with the headings of `.github/pull_request_template.md` (`## What changes`,
   `## Checks`, `## AI acknowledgement`), stating under *AI acknowledgement* which AI tools and models helped and how.
 - A release is an annotated `v<version>` tag on `main`, with `[workspace.package] version` in `Cargo.toml`,
-  `Cargo.lock` and the install commands of `README.md` already at that version. Pushing the tag runs
-  `release.yml`.
+  `Cargo.lock` and the install commands of `README.md` already at that version. Use **Create release tag** in
+  Actions or push an annotated tag to start `release.yml`.
 
 ## Rules for a change
 

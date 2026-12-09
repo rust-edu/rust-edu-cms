@@ -1,0 +1,62 @@
+name: Create release tag
+run-name: Create release tag ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Annotated tag matching the workspace version, e.g. v0.2.0
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: create-release-tag-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      tag_object: ${{ steps.create.outputs.tag_object }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          # This job pushes the new tag with its own repository token.
+          persist-credentials: true
+      - name: Tag the selected main commit
+        id: create
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          version=$(python3 - <<'PY'
+          import tomllib
+          with open("Cargo.toml", "rb") as manifest:
+              print(tomllib.load(manifest)["workspace"]["package"]["version"])
+          PY
+          )
+          object=$(sh scripts/create-release-tag.sh "$RELEASE_TAG" "$version" "$GITHUB_RUN_ID")
+          echo "tag_object=$object" >> "$GITHUB_OUTPUT"
+
+  dispatch:
+    needs: tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start Release edu-cms on the new tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          TAG_OBJECT: ${{ needs.tag.outputs.tag_object }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" \
+            -f "ref=$RELEASE_TAG" -f "inputs[tag_object]=$TAG_OBJECT" -f "inputs[creation_run]=$GITHUB_RUN_ID"
