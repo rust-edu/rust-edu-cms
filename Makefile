@@ -37,6 +37,7 @@ guard-rust:
 
 fmt:
 	cargo fmt --all --check
+	rustfmt --edition 2024 --check scripts/check-rust-cooldown.rs
 
 clippy:
 	cargo clippy --workspace --all-targets --locked --offline -- -D warnings
@@ -50,10 +51,10 @@ test-release-tag: ## Check release triggers and exercise tag selection against l
 	ruby tests/check-release-workflow.rb
 
 test-rust-cooldown: ## Exercise the cooldown without contacting either registry
-	ruby tests/check-rust-cooldown.rb
+	sh tests/check-rust-cooldown.sh
 
 guard-rust-cooldown: ## Check the age of Rust pins changed since the PR base (locally, origin/main)
-	ruby scripts/check-rust-cooldown.rb
+	sh scripts/check-rust-cooldown.sh
 
 website: ## Clone or update the website into .cache/website, unless WEBSITE names another checkout
 	@if [ "$(WEBSITE)" = "$(WEBSITE_CACHE)" ]; then \
