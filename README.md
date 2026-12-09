@@ -139,14 +139,16 @@ The other packages work as path dependencies in the same way.
 
 ## Change the generator
 
-Run the checks from the repository root. `rust-toolchain.toml` selects the Rust they use. Each needs Rust; the
-terminal, release and cooldown tests use Ruby, and the image commands use Docker.
+Run the checks from the repository root. `rust-toolchain.toml` selects Rust for the workspace checks.
+The cooldown guard and its tests use Rust and
+Mike Farah's `yq` v4. Install `yq` with `brew install yq` on macOS. The guard uses `curl` to fetch publication
+dates for changed pins. The terminal and release-workflow tests use Ruby, and the image commands use Docker.
 
 | Command | What it does |
 |---|---|
 | `make check` | Checks the lockfile and Rust pins, runs formatting, linting and offline tests, exercises the dashboard in a terminal, and tests the release tag and Rust cooldown scripts. |
 | `make check-website` | Runs `edu-cms ci` on rust-edu.org's current `main`, checks the feed IDs of a fork and compares two builds. `WEBSITE=../rust-edu.github.io` uses a local website checkout. |
-| `make guard-rust-cooldown` | Checks that a changed Rust pin is at least a week old, against `origin/main` or `RUST_COOLDOWN_BASE`. |
+| `make guard-rust-cooldown` | Compiles the guard with the Rust version pinned at the merge base with `origin/main` or `RUST_COOLDOWN_BASE`. Checks changed Rust releases and Docker digests against the cooldown in `.github/dependabot.yml` before CI installs the proposed toolchain. |
 | `make install` | Installs `edu-cms` and `edu` from this checkout. |
 | `make test-image` | Builds the static Linux images of the `Dockerfile` and checks, builds and serves the fixture site and the website with them. |
 

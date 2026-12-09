@@ -27,7 +27,7 @@ jobs:
           # The merge of the pull request into main, and its two parents: enough for the cooldown
           # to compare the pins with main.
           fetch-depth: 2
-      - name: Check the cooldown for changed Rust pins
+      - name: Check changed Rust pins with the base toolchain
         if: github.event_name == 'pull_request'
         env:
           RUST_COOLDOWN_BASE: ${{ github.event.pull_request.base.sha }}
