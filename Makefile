@@ -43,8 +43,9 @@ clippy:
 test:
 	cargo test --workspace --locked --offline
 
-test-release-tag: ## Exercise release selection against local Git history
+test-release-tag: ## Check release triggers and exercise tag selection against local Git history
 	sh tests/check-release-tag.sh
+	ruby tests/check-release-workflow.rb
 
 test-rust-cooldown: ## Exercise the cooldown without contacting either registry
 	ruby tests/check-rust-cooldown.rb

@@ -1,33 +1,25 @@
 name: Release edu
-run-name: Release ${{ inputs.tag || github.ref_name }}
+run-name: Release ${{ github.ref_name }}
 
-# A `v*` tag on main publishes that commit: static Linux archives of edu on the GitHub Release and
-# the multi-arch image ghcr.io/rust-edu/edu, after the tagged workspace passes its checks and the
-# website passes its own with the image. The tooling of main builds it, so that a fix of the release
-# tooling also publishes an older tag.
+# Creating a version tag on a commit from main publishes the static Linux archives and a new
+# version of this repository's container package after both native builds pass.
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing v tag on main, such as v0.2.0
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 env:
-  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_TAG: ${{ github.ref_name }}
 
 jobs:
   source:
-    if: (github.event_name == 'push' && !github.event.deleted) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: github.event.created
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -41,11 +33,11 @@ jobs:
       - id: resolve
         name: Verify the tag is on main
         env:
-          PUSH_COMMIT: ${{ github.event_name == 'push' && github.sha || '' }}
+          PUSH_COMMIT: ${{ github.sha }}
         run: |
           commit=$(sh scripts/release-commit.sh "$RELEASE_TAG" "$PUSH_COMMIT")
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/edu" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
   build:
     needs: source
@@ -84,6 +76,9 @@ jobs:
     needs: [source, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment:
+      name: release
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
     permissions:
       contents: write
       packages: write
@@ -92,6 +87,7 @@ jobs:
       RELEASE_IMAGE: ${{ needs.source.outputs.image }}
     outputs:
       digest: ${{ steps.publish.outputs.digest }}
+      visibility: ${{ steps.publish.outputs.visibility }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -115,6 +111,9 @@ jobs:
 
   verify:
     needs: [source, publish]
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
@@ -127,9 +126,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Pull by digest and verify the downloaded binary anonymously
+      - name: Pull by digest and verify the downloaded binary
         env:
           IMAGE: ${{ needs.source.outputs.image }}
           DIGEST: ${{ needs.publish.outputs.digest }}
           ARCH: ${{ matrix.arch }}
+          PACKAGE_VISIBILITY: ${{ needs.publish.outputs.visibility }}
+          GH_TOKEN: ${{ needs.publish.outputs.visibility != 'public' && github.token || '' }}
         run: bash tests/verify-release.sh "$RELEASE_TAG" "$IMAGE" "$DIGEST" "$ARCH"

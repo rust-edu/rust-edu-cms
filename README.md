@@ -33,9 +33,8 @@ sha256sum --check edu.sha256
 
 For a release of this repository, use `base=https://github.com/rust-edu/rust-edu-cms/releases/download/v$version`.
 
-Docker selects the appropriate Linux image on x86-64 and ARM64, including Apple Silicon. The release
-provides the full image reference by digest, which works with an empty Docker login configuration once the
-`edu` package is public.
+Docker selects the appropriate Linux image on x86-64 and ARM64, including Apple Silicon. Each release
+provides the full image reference by digest. For a private package, sign in to `ghcr.io` with read access first.
 
 ```sh
 curl -fLo image-digest.txt "$base/image-digest.txt"
@@ -154,8 +153,9 @@ cooldown test also needs Ruby, and the image commands need Docker.
 | `make test-image` | Builds the static Linux images of the `Dockerfile` and checks, builds and serves the fixture site and the website with them. |
 
 CI runs `make check` and `make check-website` for each pull request and push to `main`, and the cooldown for each
-pull request; the rules of `main` require its `check` status. A change that tightens a check of `edu` fails
-`make check-website` until the website's content passes it: fix the content in a pull request there first.
+pull request. Merging into `main` requires a pull request with a passing `check` against the current base.
+GitHub blocks force pushes to `main` and deletion of the branch. If a change tightens a check of `edu`,
+fix any affected website content in a pull request there first so `make check-website` passes.
 
 To preview the website with your change, run this from a website checkout beside this one; the website's
 `make serve-candidate CANDIDATE=../rust-edu-cms` does the same.
@@ -166,18 +166,20 @@ cargo run --manifest-path ../rust-edu-cms/Cargo.toml -p edu-site -- serve --draf
 
 ## Release
 
-1. Merge the change into `main`.
-2. Set `[workspace.package] version` in `Cargo.toml`, `Cargo.lock` and the install commands of this README to the
-   next version, such as `0.2.0`, and merge that.
-3. Tag the merged commit with an annotated tag, `git tag -a v0.2.0 -m 'edu 0.2.0'`, and push the tag. **Release edu**
-   checks the tagged workspace offline on x86-64 and ARM64 Linux, checks, builds and serves the fixture site and
-   rust-edu.org with the image, publishes `ghcr.io/rust-edu/edu` and attaches the two CLI archives, `SHA256SUMS`
-   and `image-digest.txt` to the GitHub Release. Its last jobs pull by digest and verify the downloads anonymously.
-   To publish an existing tag again, run **Actions → Release edu → Run workflow** from `main` and enter the tag.
-4. In the website repository, open a pull request that writes the full ID of the tagged commit into
-   `generator.rev`. Its checks and its preview use the new release; to roll back, write the previous one back.
+1. Set `[workspace.package] version` in `Cargo.toml`, update `Cargo.lock` and the install commands in this README,
+   and merge those changes into `main` through a pull request.
+2. From a checkout of that merged commit, create and push an annotated tag. For version `0.2.0`, run
+   `git tag -a v0.2.0 -m 'edu 0.2.0'` and `git push origin v0.2.0`.
+   Creating the tag starts **Release edu**. On x86-64 and ARM64 Linux it runs the workspace tests and checks,
+   builds and serves both the fixture site and rust-edu.org. It publishes one multi-architecture image version, such as
+   `ghcr.io/rust-edu/rust-edu-cms:0.2.0`, and attaches both CLI archives, `SHA256SUMS` and `image-digest.txt`
+   to the GitHub Release. The `release` deployment links to that release. To retry a failure, re-run the failed
+   jobs from the original tag's Actions run.
+3. To adopt the release on rust-edu.org, open a pull request in the website repository that writes the full ID of
+   the tagged commit into `generator.rev`. To roll back, restore the previous ID.
 
-The `edu` package in the organization's GitHub Packages is shared with the website repository, which published
-0.1.0 and 0.1.1. For this repository's workflow to push to it, a package admin adds `rust-edu-cms` with the
-**Write** role under **Package settings → Manage Actions access**, and for anonymous pulls sets the package's
-visibility to **Public**. [Package settings](https://github.com/orgs/rust-edu/packages/container/edu/settings)
+The first tag published by this workflow creates the `rust-edu-cms` container package. GitHub creates new
+container packages as private. To allow anonymous pulls, a package admin can set its visibility to **Public**.
+Verification downloads the release assets anonymously and compares the binaries with the images pulled by
+digest on both architectures. It uses read-only credentials for private packages and pulls public packages
+anonymously. [GitHub Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)

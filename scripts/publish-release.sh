@@ -5,6 +5,8 @@ cd "$RELEASE_DIR"
 version=${RELEASE_TAG#v}
 image_tag=${version//+/_}
 ref="$RELEASE_IMAGE:$image_tag"
+owner_type=$(gh api "repos/$GITHUB_REPOSITORY" --jq 'if .owner.type == "Organization" then "orgs" else "users" end')
+package_api="$owner_type/$GITHUB_REPOSITORY_OWNER/packages/container/${RELEASE_IMAGE##*/}"
 archives=("edu-$version-linux-amd64.tar.gz" "edu-$version-linux-arm64.tar.gz")
 sha256sum "${archives[@]}" > SHA256SUMS
 
@@ -22,8 +24,7 @@ else
     # with GitHub before attempting the first push. A failed lookup of an existing tag
     # must not overwrite it.
     if ! grep -Eiq 'name unknown|manifest unknown' lookup.err; then
-        owner_type=$(gh api "repos/$GITHUB_REPOSITORY" --jq 'if .owner.type == "Organization" then "orgs" else "users" end')
-        if gh api -i "$owner_type/$GITHUB_REPOSITORY_OWNER/packages/container/edu" > package-status 2>/dev/null ||
+        if gh api -i "$package_api" > package-status 2>/dev/null ||
             ! grep -Eq '^HTTP/[^ ]+ 404' package-status; then
             cat lookup.err >&2
             exit 1
@@ -58,4 +59,5 @@ for asset in "${archives[@]}" SHA256SUMS image-digest.txt; do
     fi
 done
 if jq -e .isDraft release.json >/dev/null; then gh release edit "$RELEASE_TAG" --draft=false; fi
-printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+visibility=$(gh api "$package_api" --jq '.visibility')
+printf 'digest=%s\nvisibility=%s\n' "$digest" "$visibility" >> "$GITHUB_OUTPUT"

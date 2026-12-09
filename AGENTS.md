@@ -25,7 +25,7 @@ this one in its `generator.rev`.
   `tests/` folder; `crates/site/tests/sites/` holds small fixture sites.
 - `Cargo.toml`, `Cargo.lock`, `clippy.toml`, `rustfmt.toml`, `rust-toolchain.toml`: workspace settings, the lockfile,
   lints, format and the pinned Rust.
-- `Dockerfile`: the static Linux `edu` image that releases publish to `ghcr.io/rust-edu/edu`.
+- `Dockerfile`: the static Linux `edu` image that releases publish to `ghcr.io/rust-edu/rust-edu-cms`.
 - `docs/`: the generator guide and, in `docs/design/`, historical plans and research notes.
 - `scripts/`: the lockfile guard, the Rust cooldown, the website fetch and the release scripts. `tests/`: their
   tests, the website check and the image check.
