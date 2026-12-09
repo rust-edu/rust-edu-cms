@@ -22,7 +22,7 @@ flowchart LR
         YAML["edu-yaml\nparse_front_matter & parse"]
         MARK["edu-markdown\nto_html (2-pass)"]
         TMPL["edu-template\nTemplate::parse & render"]
-        SITE["edu-site (edu CLI)\ncheck, build, serve"]
+        SITE["edu-site (edu-cms and edu)\ncheck, build, serve"]
     end
 
     MD -->|"YAML header"| YAML
@@ -47,7 +47,8 @@ flowchart LR
   HTML such as `page.content`, `{# … #}` is a comment, and `if`/`else`/`for` handle branches and lists. One outer
   `layouts/layout.html` wraps each page layout (`home.html`, `page.html`, `section.html`, `news.html`, `404.html`)
   at `{{ content | safe }}`, instead of `extends` and `block`.
-- `crates/site` (`edu-site`, binary `edu`): the command-line tool, with three commands.
+- `crates/site` (`edu-site`) supplies the generator operations used by `edu` and `edu-cms`.
+  The `edu-cms` dashboard runs checks and builds interactively. Its `ci` command checks all pages before building.
   - `edu check` checks `site.yaml`, the layouts in `layouts/`, and the YAML header and Markdown text of every page
     in `content/`, renders every page with them, and follows every link between the pages and files of the site and
     each address of `urls.yaml`: the addresses that other sites may link to (`keep`) and the redirects

@@ -1,7 +1,8 @@
-# edu-site
+# edu-cms
 
-`edu` checks, builds and serves Markdown sites. The `edu-site` package provides the CLI and a Rust
-library. Three smaller libraries handle Markdown, YAML and HTML templates. All four use the Rust
+`edu-cms` checks, builds and serves Markdown sites through a terminal dashboard or a noninteractive CLI.
+The `edu-site` Cargo package provides both `edu-cms` and the existing `edu` executable, along with the
+`edu_site` Rust library. Three smaller libraries handle Markdown, YAML and HTML templates. All four use the Rust
 standard library and share a version in [Cargo.toml](Cargo.toml).
 
 `edu` builds <https://rust-edu.org/>, whose pages live in
@@ -11,77 +12,74 @@ that names `rust-edu.github.io#60` means pull request 60 of that repository.
 
 ## Install and build a site
 
-### Download the Linux CLI or container
+### Build from this checkout
 
-Each release includes static Linux binaries for x86-64 (`amd64`) and ARM64 (`arm64`). Releases up to 0.1.1 were
-published from the website repository, as its `generator-v*` tags; later ones are the `v*` tags of this repository.
-To download and verify the x86-64 binary of 0.1.1 in an empty directory, run the following on Linux. Set
-`arch=arm64` for ARM64. [Release downloads](https://github.com/rust-edu/rust-edu.github.io/releases/tag/generator-v0.1.1)
+With Rust 1.99 or later, install the CLI from the repository root.
 
 ```sh
-version=0.1.1
-arch=amd64
-base=https://github.com/rust-edu/rust-edu.github.io/releases/download/generator-v$version
-archive=edu-$version-linux-$arch.tar.gz
-curl -fLO "$base/$archive"
-curl -fLO "$base/SHA256SUMS"
-sha256sum --check --ignore-missing SHA256SUMS
-tar -xzf "$archive"
-sha256sum --check edu.sha256
-./edu --version
+cargo install --path crates/site --bin edu-cms --locked --offline
+edu-cms --version
 ```
 
-For a release of this repository, use `base=https://github.com/rust-edu/rust-edu-cms/releases/download/v$version`.
-
-Docker selects the appropriate Linux image on x86-64 and ARM64, including Apple Silicon. Each release
-provides the full image reference by digest. For a private package, sign in to `ghcr.io` with read access first.
-
-```sh
-curl -fLo image-digest.txt "$base/image-digest.txt"
-docker pull "$(cat image-digest.txt)"
-docker run --rm "$(cat image-digest.txt)" edu --version
-```
-
-### Install with Cargo
-
-With Rust 1.99 or later, install version 0.1.1 from the tagged Git repository. The Cargo package is
-`edu-site` and the installed command is `edu`.
-
-```sh
-cargo install --git https://github.com/rust-edu/rust-edu-cms --tag v0.1.1 --locked edu-site
-edu --version
-```
-
-The version command prints `edu 0.1.1`. Cargo installs it in its bin directory, usually `~/.cargo/bin`.
-To install from a local checkout instead, run this in the checkout, or run `make install`.
-
-```sh
-cargo install --path crates/site --locked --offline
-```
-
-Run `edu` in the site directory containing `site.yaml`, `content/` and `layouts/`. To try the
-[example fixture](crates/site/tests/sites/valid) after installing from Git, get a copy of the release:
-
-```sh
-git clone --depth 1 --branch v0.1.1 https://github.com/rust-edu/rust-edu-cms
-cd rust-edu-cms
-```
-
-From the checkout, copy the fixture to a new directory and build it there.
+Run the CLI inside a site containing `site.yaml`, `content/` and `layouts/`. To try it on a copy of the
+fixture, start in the repository root.
 
 ```sh
 example_dir=$(mktemp -d)
 cp -R crates/site/tests/sites/valid/. "$example_dir/"
 cd "$example_dir"
-edu check
-edu build
-edu serve --drafts
+edu-cms
 ```
 
-`edu build` writes `public/` under the current directory. The preview serves drafts at
-<http://127.0.0.1:1111/> until you press Ctrl-C. To build under a path, run
-`edu build --base-url https://example.org/project`. The [generator guide](docs/generator.md)
-describes the supported input and output.
+### Use the terminal dashboard
+
+`edu-cms` or `edu-cms tui` opens the dashboard. Enter `c` to check every page, `b` to build `public/`,
+or `d` to include or exclude drafts on the next build. Press Enter after each key. The dashboard shows
+the result and file-level diagnostics. Use `n` and `p` to page through longer reports and `q` to quit.
+
+### Run in an existing pipeline
+
+From the site root, use `edu-cms ci` to check every page and then build the site into `public/`.
+A failed check stops the build. The default build excludes drafts. For a preview at a different address, run
+`edu-cms ci --drafts --base-url https://example.org/project`. Pipelines with separate stages can use
+`edu-cms check` and `edu-cms build` independently.
+
+The commands write summaries to stdout and diagnostics to stderr. Exit status `0` means success, `1` means
+a site or I/O error, and `2` means a usage error. For a local preview, `edu-cms serve --drafts` serves the
+site at <http://127.0.0.1:1111/>. [Generator guide](docs/generator.md)
+
+### Install a tagged release
+
+Once `v0.2.0` is published, install the tagged CLI with Cargo or download a static Linux binary.
+Releases through `0.1.1` provide the earlier `edu` executable. [Older release downloads](https://github.com/rust-edu/rust-edu.github.io/releases/tag/generator-v0.1.1)
+
+```sh
+cargo install --git https://github.com/rust-edu/rust-edu-cms --tag v0.2.0 --locked --bin edu-cms edu-site
+```
+
+On Linux, download and verify the archive in an empty directory. Use `arch=arm64` for ARM64.
+
+```sh
+version=0.2.0
+arch=amd64
+base=https://github.com/rust-edu/rust-edu-cms/releases/download/v$version
+archive=edu-cms-$version-linux-$arch.tar.gz
+curl -fLO "$base/$archive"
+curl -fLO "$base/SHA256SUMS"
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf "$archive"
+sha256sum --check edu-cms.sha256
+./edu-cms --version
+```
+
+The release also provides `image-digest.txt` with the full image reference for `ghcr.io/rust-edu/edu-cms`.
+From the site directory, set `base` as above and run the following. Sign in to `ghcr.io` with read access
+if the package is private. For the dashboard, pass `-it` to Docker and use `tui` as the command.
+
+```sh
+image=$(curl -fsSL "$base/image-digest.txt")
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/site" "$image" ci
+```
 
 ## Use a crate from another Rust project
 
@@ -92,7 +90,7 @@ at the same tag.
 
 ```toml
 [dependencies]
-edu-markdown = { git = "https://github.com/rust-edu/rust-edu-cms", tag = "v0.1.1" }
+edu-markdown = { git = "https://github.com/rust-edu/rust-edu-cms", tag = "v0.2.0" }
 ```
 
 Try it in `src/main.rs`. Running `cargo run` prints `<p>Hello, <strong>Rust</strong>!</p>`.
@@ -142,14 +140,14 @@ The other packages work as path dependencies in the same way.
 ## Change the generator
 
 Run the checks from the repository root. `rust-toolchain.toml` selects the Rust they use. Each needs Rust; the
-cooldown test also needs Ruby, and the image commands need Docker.
+terminal, release and cooldown tests use Ruby, and the image commands use Docker.
 
 | Command | What it does |
 |---|---|
-| `make check` | Checks the lockfile (only the four crates, none from elsewhere), that the `Dockerfile` and `rust-toolchain.toml` name the same Rust, the format, the lints and the tests, offline, and tests the release tag and Rust cooldown scripts. Run it before proposing a change. |
-| `make check-website` | Clones rust-edu.org's `main` into `.cache/website` and checks it with the `edu` of this checkout: every page and link, the feed IDs of a fork, and two builds that must be the same. `WEBSITE=../rust-edu.github.io` uses a checkout of your own instead. |
+| `make check` | Checks the lockfile and Rust pins, runs formatting, linting and offline tests, exercises the dashboard in a terminal, and tests the release tag and Rust cooldown scripts. |
+| `make check-website` | Runs `edu-cms ci` on rust-edu.org's current `main`, checks the feed IDs of a fork and compares two builds. `WEBSITE=../rust-edu.github.io` uses a local website checkout. |
 | `make guard-rust-cooldown` | Checks that a changed Rust pin is at least a week old, against `origin/main` or `RUST_COOLDOWN_BASE`. |
-| `make install` | Installs `edu` from this checkout. |
+| `make install` | Installs `edu-cms` and `edu` from this checkout. |
 | `make test-image` | Builds the static Linux images of the `Dockerfile` and checks, builds and serves the fixture site and the website with them. |
 
 CI runs `make check` and `make check-website` for each pull request and push to `main`, and the cooldown for each
@@ -169,16 +167,16 @@ cargo run --manifest-path ../rust-edu-cms/Cargo.toml -p edu-site -- serve --draf
 1. Set `[workspace.package] version` in `Cargo.toml`, update `Cargo.lock` and the install commands in this README,
    and merge those changes into `main` through a pull request.
 2. From a checkout of that merged commit, create and push an annotated tag. For version `0.2.0`, run
-   `git tag -a v0.2.0 -m 'edu 0.2.0'` and `git push origin v0.2.0`.
-   Creating the tag starts **Release edu**. On x86-64 and ARM64 Linux it runs the workspace tests and checks,
+   `git tag -a v0.2.0 -m 'edu-cms 0.2.0'` and `git push origin v0.2.0`.
+   Creating the tag starts **Release edu-cms**. On x86-64 and ARM64 Linux it runs the workspace tests and checks,
    builds and serves both the fixture site and rust-edu.org. It publishes one multi-architecture image version, such as
-   `ghcr.io/rust-edu/rust-edu-cms:0.2.0`, and attaches both CLI archives, `SHA256SUMS` and `image-digest.txt`
+   `ghcr.io/rust-edu/edu-cms:0.2.0`, and attaches both CLI archives, `SHA256SUMS` and `image-digest.txt`
    to the GitHub Release. The `release` deployment links to that release. To retry a failure, re-run the failed
    jobs from the original tag's Actions run.
 3. To adopt the release on rust-edu.org, open a pull request in the website repository that writes the full ID of
    the tagged commit into `generator.rev`. To roll back, restore the previous ID.
 
-The first tag published by this workflow creates the `rust-edu-cms` container package. GitHub creates new
+The first tag published by this workflow creates the `edu-cms` container package. GitHub creates new
 container packages as private. To allow anonymous pulls, a package admin can set its visibility to **Public**.
 Verification downloads the release assets anonymously and compares the binaries with the images pulled by
 digest on both architectures. It uses read-only credentials for private packages and pulls public packages

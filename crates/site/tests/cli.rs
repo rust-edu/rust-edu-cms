@@ -77,6 +77,118 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn cms(site: &Path, args: &[&str]) -> io::Result<Output> {
+    Command::new(env!("CARGO_BIN_EXE_edu-cms"))
+        .args(args)
+        .current_dir(site)
+        .stdin(Stdio::null())
+        .output()
+}
+
+#[test]
+fn cms_help_version_and_usage_work_without_a_terminal() -> io::Result<()> {
+    let site = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let help = cms(site, &["--help"])?;
+    assert!(help.status.success());
+    assert!(help.stderr.is_empty());
+    assert!(
+        String::from_utf8(help.stdout)
+            .unwrap()
+            .contains("edu-cms ci")
+    );
+
+    let version = cms(site, &["--version"])?;
+    assert!(version.status.success());
+    assert_eq!(
+        String::from_utf8(version.stdout).unwrap(),
+        format!("edu-cms {}\n", env!("CARGO_PKG_VERSION"))
+    );
+    for args in [&[][..], &["tui"][..]] {
+        let output = cms(site, args)?;
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        assert!(
+            String::from_utf8(output.stderr)
+                .unwrap()
+                .contains("requires a terminal")
+        );
+    }
+    for args in [&["tui", "extra"][..], &["ci", "--base-url"][..]] {
+        let output = cms(site, args)?;
+        assert_eq!(output.status.code(), Some(2));
+        assert!(
+            String::from_utf8(output.stderr)
+                .unwrap()
+                .contains("Usage: edu-cms")
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn cms_ci_checks_all_pages_then_builds_with_the_requested_options() -> io::Result<()> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sites/valid");
+    let site = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cms-ci");
+    let _ = fs::remove_dir_all(&site);
+    copy(&source, &site)?;
+    let check = cms(&site, &["check"])?;
+    assert!(check.status.success());
+    assert_eq!(
+        String::from_utf8(check.stdout).unwrap(),
+        "checked 8 pages with 4 layouts\n"
+    );
+    assert!(!site.join("public").exists());
+    let live = cms(&site, &["ci"])?;
+    assert!(live.status.success());
+    assert!(live.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8(live.stdout).unwrap(),
+        "checked 8 pages with 4 layouts\nwrote 5 pages and 10 files to public/\n"
+    );
+    assert!(site.join("public/news/post/index.html").is_file());
+    assert!(!site.join("public/news/draft/index.html").exists());
+    let preview = cms(
+        &site,
+        &[
+            "ci",
+            "--drafts",
+            "--base-url",
+            "https://example.org/preview",
+        ],
+    )?;
+    assert!(preview.status.success());
+    assert!(site.join("public/news/draft/index.html").is_file());
+    assert!(
+        fs::read_to_string(site.join("public/robots.txt"))
+            .unwrap()
+            .contains("https://example.org/preview/sitemap.xml")
+    );
+    let build = cms(&site, &["build"])?;
+    assert!(build.status.success());
+    assert!(!site.join("public/news/draft/index.html").exists());
+    Ok(())
+}
+
+#[test]
+fn a_broken_draft_fails_ci_before_any_output_is_written() -> io::Result<()> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sites/valid");
+    let site = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cms-ci-invalid");
+    let _ = fs::remove_dir_all(&site);
+    copy(&source, &site)?;
+    let draft = site.join("content/news/draft.md");
+    let mut contents = fs::read_to_string(&draft)?;
+    contents.push_str("\n<bad>\n");
+    fs::write(draft, contents)?;
+    let output = cms(&site, &["ci"])?;
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(errors.contains("content/news/draft.md:"), "{errors}");
+    assert!(errors.contains("edu-cms: 1 error in the site"), "{errors}");
+    assert!(!site.join("public").exists());
+    Ok(())
+}
+
 #[test]
 fn build_writes_the_site_into_public_and_says_how_much() {
     let sites = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sites");

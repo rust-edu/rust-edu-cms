@@ -1,4 +1,4 @@
-name: Release edu
+name: Release edu-cms
 run-name: Release ${{ github.ref_name }}
 
 # Creating a version tag on a commit from main publishes the static Linux archives and a new
@@ -37,7 +37,7 @@ jobs:
         run: |
           commit=$(sh scripts/release-commit.sh "$RELEASE_TAG" "$PUSH_COMMIT")
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/edu-cms" >> "$GITHUB_OUTPUT"
 
   build:
     needs: source

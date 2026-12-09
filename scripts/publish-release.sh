@@ -7,7 +7,7 @@ image_tag=${version//+/_}
 ref="$RELEASE_IMAGE:$image_tag"
 owner_type=$(gh api "repos/$GITHUB_REPOSITORY" --jq 'if .owner.type == "Organization" then "orgs" else "users" end')
 package_api="$owner_type/$GITHUB_REPOSITORY_OWNER/packages/container/${RELEASE_IMAGE##*/}"
-archives=("edu-$version-linux-amd64.tar.gz" "edu-$version-linux-arm64.tar.gz")
+archives=("edu-cms-$version-linux-amd64.tar.gz" "edu-cms-$version-linux-arm64.tar.gz")
 sha256sum "${archives[@]}" > SHA256SUMS
 
 # A retry after the first push reuses the index and checks the source on both platforms.
@@ -42,11 +42,11 @@ printf '%s@%s\n' "$RELEASE_IMAGE" "$digest" > image-digest.txt
 
 # Finish an interrupted draft and compare existing assets by digest before uploading missing ones.
 if ! gh release view "$RELEASE_TAG" --json isDraft,assets > release.json; then
-    printf 'Linux archives contain the static edu executable and its SHA-256 checksum. Verify the archive with SHA256SUMS.\n\nDocker image for amd64 and arm64: %s\n' \
+    printf 'Linux archives contain the static edu-cms executable and its SHA-256 checksum. Verify the archive with SHA256SUMS.\n\nDocker image for amd64 and arm64: %s\n' \
         "$(cat image-digest.txt)" > notes.md
     flags=()
     if [[ ${version%%+*} == *-* ]]; then flags+=(--prerelease); fi
-    gh release create "$RELEASE_TAG" --verify-tag --draft "${flags[@]}" --title "edu $version" --notes-file notes.md
+    gh release create "$RELEASE_TAG" --verify-tag --draft "${flags[@]}" --title "edu-cms $version" --notes-file notes.md
     gh release view "$RELEASE_TAG" --json isDraft,assets > release.json
 fi
 for asset in "${archives[@]}" SHA256SUMS image-digest.txt; do

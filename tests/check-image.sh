@@ -29,23 +29,25 @@ done
 work=$(cd "$work" && pwd -P)
 for site in "$(cd "$workspace" && pwd -P)/crates/site/tests/sites/valid" "$work/website"; do
     echo "Testing check, build and serve with $site"
-    docker run --rm --network none --mount "type=bind,src=$site,dst=/input,readonly" \
-        "$runtime" sh -ec '
+    docker run --rm --read-only --network none --mount "type=bind,src=$site,dst=/site,readonly" \
+        "$runtime" check
+    docker run --rm --network none --entrypoint sh --mount "type=bind,src=$site,dst=/input,readonly" \
+        "$runtime" -ec '
             mkdir /tmp/site && cd /tmp/site
             cp -R /input/. .
-            edu check >&2
+            edu-cms ci >&2
             if [ -f tests/check-feed-ids.sh ]; then
-                sh tests/check-feed-ids.sh edu >&2
-                edu build >&2 && mv public /tmp/first && edu build >&2 && diff -r /tmp/first public >&2
+                sh tests/check-feed-ids.sh edu-cms >&2
+                mv public /tmp/first && edu-cms build >&2 && diff -r /tmp/first public >&2
             fi
-            edu build --drafts >&2
+            edu-cms build --drafts >&2
             cat public/index.html
         ' > "$work/built"
     test -s "$work/built"
     server=$(docker run --detach --read-only --network none \
         --mount "type=bind,src=$site,dst=/site,readonly" "$serve")
     # Only the client supplies wget. Both containers share the offline loopback interface.
-    docker run --rm --network "container:$server" "$runtime" sh -ec '
+    docker run --rm --network "container:$server" --entrypoint sh "$runtime" -ec '
         for attempt in 1 2 3 4 5; do
             if wget -q -T 2 -O /tmp/home http://127.0.0.1:1111/; then cat /tmp/home; exit 0; fi
             sleep 1

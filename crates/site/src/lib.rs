@@ -1,6 +1,5 @@
-//! The site generator's command line, `edu`. A command reads the site in the root directory that
-//! `main` passes (the current directory) and writes its output to the writer that `main` passes
-//! (stdout); `main` reports errors on stderr.
+//! The site operations shared by `edu-cms` and `edu`. Callers supply the site root and the
+//! output writer. The binaries use the current directory and report command errors on stderr.
 
 mod build;
 mod check;
@@ -136,8 +135,8 @@ impl Command {
     }
 }
 
-/// The options of `edu build` in `args`, each at most once.
-fn build_options(mut args: impl Iterator<Item = OsString>) -> Result<Options, UsageError> {
+/// Parses the build options shared by the standalone build and the CI check-and-build command.
+pub fn build_options(mut args: impl Iterator<Item = OsString>) -> Result<Options, UsageError> {
     let (mut drafts, mut base_url) = (Drafts::Exclude, None);
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -223,13 +222,18 @@ pub fn run(command: &Command, root: &Path, out: &mut impl Write) -> Result<(), E
 /// The report of `error` as the command line prints it: each error of the content on its own line,
 /// then the error and its causes.
 pub fn report(error: &Error) -> String {
+    report_for("edu", error)
+}
+
+/// Formats the diagnostics and cause chain for the executable that ran the command.
+pub fn report_for(program: &str, error: &Error) -> String {
     let mut report = String::new();
     if let Error::Content(errors) = error {
         for error in errors {
             report.push_str(&format!("{error}\n"));
         }
     }
-    report.push_str(&format!("edu: {error}"));
+    report.push_str(&format!("{program}: {error}"));
     for cause in iter::successors(error.source(), |&cause| cause.source()) {
         report.push_str(&format!(": {cause}"));
     }
