@@ -50,7 +50,7 @@ site at <http://127.0.0.1:1111/>. [Generator guide](docs/generator.md)
 
 ### Install a tagged release
 
-Once `v0.2.0` is published, install the tagged CLI with Cargo or download a static Linux binary.
+Install the CLI of a tagged release with Cargo, or download its static Linux binary.
 Releases through `0.1.1` provide the earlier `edu` executable, from source only: build it from the
 [`v0.1.1` tag](https://github.com/rust-edu/rust-edu-cms/tree/v0.1.1) with
 `cargo install --git https://github.com/rust-edu/rust-edu-cms --tag v0.1.1 --locked edu-site`.
