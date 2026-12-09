@@ -3,10 +3,10 @@
 # release that it pins: every page and link, the feed IDs of a fork, and two builds that must be the
 # same. A change that tightens a check fixes the website's content in a pull request there first.
 #
-#   sh tests/check-website.sh EDU WEBSITE
+#   sh tests/check-website.sh EDU_CMS WEBSITE
 set -eu
 if [ "$#" -ne 2 ]; then
-    echo 'usage: sh tests/check-website.sh EDU WEBSITE' >&2
+    echo 'usage: sh tests/check-website.sh EDU_CMS WEBSITE' >&2
     exit 1
 fi
 edu=$1
@@ -22,9 +22,8 @@ for input in content layouts static site.yaml urls.yaml tests rust-toolchain.tom
     if [ -e "$website/$input" ]; then cp -R "$website/$input" "$work/site/"; fi
 done
 cd "$work/site"
-"$edu" check
+"$edu" ci
 if [ -f tests/check-feed-ids.sh ]; then sh tests/check-feed-ids.sh "$edu"; fi
-"$edu" build
 mv public "$work/first"
 "$edu" build
 diff -r "$work/first" public

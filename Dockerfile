@@ -1,4 +1,4 @@
-# The static Linux edu of a release: `runtime`, the image that releases publish, and `serve`, a
+# The static Linux CLI images: `runtime`, the image that releases publish, and `serve`, a
 # preview server. `make image` builds both from this checkout; a release builds them from the tagged
 # commit. The named context `generator` supplies that workspace; without it, COPY fails on the empty
 # stage. The tag names the Rust of rust-toolchain.toml (`make check` fails when they differ), and the
@@ -20,22 +20,27 @@ RUN --network=none set -eu; \
     test "$(rustc --print host-tuple)" = "$target"; \
     RUSTFLAGS='-C target-feature=+crt-static' CARGO_PROFILE_RELEASE_STRIP=symbols \
         cargo build --locked --offline --release --target "$target" -p edu-site; \
-    binary="target/$target/release/edu"; \
-    readelf -hW "$binary" | grep 'Machine:'; \
-    readelf -lW "$binary" > /tmp/headers; readelf -dW "$binary" > /tmp/dynamic; \
-    if grep -w INTERP /tmp/headers || grep -F '(NEEDED)' /tmp/dynamic; then \
-        echo 'edu requires a dynamic loader or shared library' >&2; exit 1; \
-    fi; \
-    install -D -m 0755 "$binary" /out/usr/local/bin/edu
+    for name in edu-cms edu; do \
+        binary="target/$target/release/$name"; \
+        readelf -hW "$binary" | grep 'Machine:'; \
+        readelf -lW "$binary" > /tmp/headers; readelf -dW "$binary" > /tmp/dynamic; \
+        if grep -w INTERP /tmp/headers || grep -F '(NEEDED)' /tmp/dynamic; then \
+            echo "$name requires a dynamic loader or shared library" >&2; exit 1; \
+        fi; \
+        install -D -m 0755 "$binary" "/out/usr/local/bin/$name"; \
+    done
 
 # The preview builds in memory and serves directly from a read-only site mount.
 FROM scratch AS serve
-COPY --from=compiler /out/usr/local/bin/edu /usr/local/bin/edu
+COPY --from=compiler /out/usr/local/bin/edu-cms /usr/local/bin/edu-cms
 WORKDIR /site
 EXPOSE 1111
-CMD ["/usr/local/bin/edu", "serve", "--drafts", "--bind", "0.0.0.0:1111"]
+CMD ["/usr/local/bin/edu-cms", "serve", "--drafts", "--bind", "0.0.0.0:1111"]
 
 # The website's check stage ran its feed test in /src, which copies /src/rust-toolchain.toml; the
 # released images carry the file there.
 FROM busybox:1.37.0-musl@sha256:f6a95d611e0a8780fabdb2aec43e31275b2720dfefa3e41b16835bfc42454478 AS runtime
 COPY --from=compiler /out/ /
+WORKDIR /site
+ENTRYPOINT ["/usr/local/bin/edu-cms"]
+CMD ["tui"]
