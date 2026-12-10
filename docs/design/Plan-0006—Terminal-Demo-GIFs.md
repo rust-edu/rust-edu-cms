@@ -212,37 +212,38 @@ errors fit the 100 columns.
 
 ## Steps
 
-Each step is one issue and one pull request, merged in order. Each passes `make check`. The end-to-end tests come
+Each step is one issue and one pull request, merged in order; the steps are the sub-issues of
+[#13](https://github.com/rust-edu/rust-edu-cms/issues/13). Each passes `make check`. The end-to-end tests come
 first, so that they guard the move of the dashboard in step 3.
 
-1. **Test the dashboard end to end in Rust.** The `script(1)` helper and `crates/site/tests/tui.rs`, as above.
+1. **Test the dashboard end to end in Rust.** ([#14](https://github.com/rust-edu/rust-edu-cms/issues/14)) The `script(1)` helper and `crates/site/tests/tui.rs`, as above.
    Remove `tui.rb` and the Ruby line of `make test`; the README's "The terminal and release-workflow tests use Ruby"
    names only the release workflow.
-2. **Test the dashboard on rust-edu.org.** `crates/site/tests/website.rs`, run by `make check-website`, and the
+2. **Test the dashboard on rust-edu.org.** ([#15](https://github.com/rust-edu/rust-edu-cms/issues/15)) `crates/site/tests/website.rs`, run by `make check-website`, and the
    README section that opens the dashboard on a website checkout.
-3. **Move the dashboard into the `edu-site` library.** A public function takes the site root, the directory to show,
+3. **Move the dashboard into the `edu-site` library.** ([#16](https://github.com/rust-edu/rust-edu-cms/issues/16)) A public function takes the site root, the directory to show,
    the input, the output and whether to clear the screen before each frame (an enum, not a `bool`). `main.rs` calls
    it as `tui.rs` is called today. No visible change: the tests of steps 1 and 2 pass as they are. New tests drive
    it through in-memory input and output.
-4. **Add the `edu-demo` crate with its GIF encoder.** The crate, its binary as a stub, and `gif.rs`: GIF89a, a global
+4. **Add the `edu-demo` crate with its GIF encoder.** ([#17](https://github.com/rust-edu/rust-edu-cms/issues/17)) The crate, its binary as a stub, and `gif.rs`: GIF89a, a global
    color table, the `NETSCAPE2.0` loop, a graphic control extension per frame (delay, disposal "do not dispose"), an
    image of the changed rectangle, LZW with codes of up to 12 bits and a clear code when the table fills. Adds
    `edu-demo` to `scripts/check-lock.sh`, `AGENTS.md`, the README and the PR template's "adds no crate". Tests decode
    the output with a decoder written for the tests and compare pixels.
-5. **Vendor the font.** The subset of misc-fixed `10x20.bdf` from
+5. **Vendor the font.** ([#18](https://github.com/rust-edu/rust-edu-cms/issues/18)) The subset of misc-fixed `10x20.bdf` from
    [xorg/font/misc-misc](https://gitlab.freedesktop.org/xorg/font/misc-misc), with its `COPYRIGHT "Public domain
    font. Share and enjoy."`, and the command that cut it in a `COMMENT`. A strict BDF reader and glyph lookup, with
    tests.
-6. **Model the terminal.** The grid, the cursor, wrapping at the last column as xterm does, scrolling, and the
+6. **Model the terminal.** ([#19](https://github.com/rust-edu/rust-edu-cms/issues/19)) The grid, the cursor, wrapping at the last column as xterm does, scrolling, and the
    strict parser of the bytes above, with tests for each, and for each refused sequence.
-7. **Record a tape into frames.** The tape parser with `expect`, the demo sites, the shell prompt, the dashboard run
+7. **Record a tape into frames.** ([#20](https://github.com/rust-edu/rust-edu-cms/issues/20)) The tape parser with `expect`, the demo sites, the shell prompt, the dashboard run
    with the scripted input, and the frame list. Tests check the text of the frames of a tape, the errors of bad
    tapes, a failed `expect`, and that a tape that ends inside the dashboard fails.
-8. **Render the frames and write the GIF.** The window, the text, the cursor and the changed rectangle of each frame.
+8. **Render the frames and write the GIF.** ([#21](https://github.com/rust-edu/rust-edu-cms/issues/21)) The window, the text, the cursor and the changed rectangle of each frame.
    The CLI: `record` writes `NAME.gif` beside `NAME.tape`, `check` compares and reports
    `docs/demos/NAME.gif:1:1: error: …; run make demos`. A test records one tape twice and compares the bytes.
    Measure the size of each GIF (the aim is under 1 MB) and the time of `make check-demos`.
-9. **Put the GIFs in the README.** The two tapes, their GIFs, `docs/demos/README.md`, `make demos` and
+9. **Put the GIFs in the README.** ([#22](https://github.com/rust-edu/rust-edu-cms/issues/22)) The two tapes, their GIFs, `docs/demos/README.md`, `make demos` and
    `make check-demos` (in `make check`), the README section with alt text, the `make demos` row in "Change the
    generator", `make demos` in step 1 of a release, and the rule in `AGENTS.md`: change a tape or the settings and
    run `make demos`; never edit a GIF by hand.
