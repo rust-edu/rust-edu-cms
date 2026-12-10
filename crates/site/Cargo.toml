@@ -1,5 +1,6 @@
 [package]
 name = "edu-site"
+default-run = "edu"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,6 +15,10 @@ edu-yaml.workspace = true
 [[bin]]
 name = "edu"
 path = "src/main.rs"
+
+[[bin]]
+name = "edu-cms"
+path = "src/bin/edu-cms/main.rs"
 
 [lints]
 workspace = true

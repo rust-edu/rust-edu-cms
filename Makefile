@@ -9,12 +9,13 @@ WEBSITE_REPO ?= https://github.com/rust-edu/rust-edu.github.io.git
 WEBSITE_REF ?= main
 WEBSITE_CACHE = .cache/website
 WEBSITE ?= $(WEBSITE_CACHE)
+CMS_BIN = $(abspath $(or $(CARGO_TARGET_DIR),target)/debug/edu-cms)
 
 # The workspace that the release image is built from: this checkout, or for a release the tagged
 # commit, which the release workflow checks out beside it.
 WORKSPACE ?= .
-IMAGE_RUNTIME ?= edu-runtime:local
-IMAGE_SERVE ?= edu-serve:local
+IMAGE_RUNTIME ?= edu-cms:local
+IMAGE_SERVE ?= edu-cms-serve:local
 RELEASE_LABELS = $(if $(RELEASE_COMMIT),--label "org.opencontainers.image.revision=$(RELEASE_COMMIT)" \
     --label "org.opencontainers.image.version=$(patsubst v%,%,$(RELEASE_TAG))" \
     --label "org.opencontainers.image.source=$(RELEASE_SOURCE)")
@@ -36,21 +37,24 @@ guard-rust:
 
 fmt:
 	cargo fmt --all --check
+	rustfmt --edition 2024 --check scripts/check-rust-cooldown.rs
 
 clippy:
 	cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 
 test:
 	cargo test --workspace --locked --offline
+	ruby crates/site/tests/tui.rb "$(CMS_BIN)"
 
-test-release-tag: ## Exercise release selection against local Git history
+test-release-tag: ## Check release triggers and exercise tag selection against local Git history
 	sh tests/check-release-tag.sh
+	ruby tests/check-release-workflow.rb
 
 test-rust-cooldown: ## Exercise the cooldown without contacting either registry
-	ruby tests/check-rust-cooldown.rb
+	sh tests/check-rust-cooldown.sh
 
 guard-rust-cooldown: ## Check the age of Rust pins changed since the PR base (locally, origin/main)
-	ruby scripts/check-rust-cooldown.rb
+	sh scripts/check-rust-cooldown.sh
 
 website: ## Clone or update the website into .cache/website, unless WEBSITE names another checkout
 	@if [ "$(WEBSITE)" = "$(WEBSITE_CACHE)" ]; then \
@@ -58,11 +62,11 @@ website: ## Clone or update the website into .cache/website, unless WEBSITE name
 	fi
 
 check-website: website ## Check, build and rebuild rust-edu.org with this checkout's edu
-	cargo build -p edu-site --locked --offline
-	sh tests/check-website.sh "$(CURDIR)/target/debug/edu" "$(WEBSITE)"
+	cargo build -p edu-site --bin edu-cms --locked --offline
+	sh tests/check-website.sh "$(CMS_BIN)" "$(WEBSITE)"
 
-install: ## Install edu from this checkout into Cargo's bin directory
-	cargo install --path crates/site --locked --offline
+install: ## Install edu-cms and edu from this checkout into Cargo's bin directory
+	cargo install --path crates/site --bins --locked --offline
 
 image: ## Build the static runtime and serve images of WORKSPACE for the Docker platform
 	docker build --build-context generator="$(WORKSPACE)" --target runtime $(RELEASE_LABELS) -t "$(IMAGE_RUNTIME)" .

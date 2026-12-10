@@ -1,17 +1,20 @@
-name: Release edu
-run-name: Release ${{ inputs.tag || github.ref_name }}
+name: Release edu-cms
+run-name: Release ${{ github.ref_name }}
 
-# A `v*` tag on main publishes that commit: static Linux archives of edu on the GitHub Release and
-# the multi-arch image ghcr.io/rust-edu/edu, after the tagged workspace passes its checks and the
-# website passes its own with the image. The tooling of main builds it, so that a fix of the release
-# tooling also publishes an older tag.
+# Creating a version tag on a commit from main publishes the static Linux archives and a new
+# version of this repository's container package after both native builds pass.
 on:
   push:
     tags: ['v*']
+  # Create release tag uses the built-in token to dispatch this workflow on the tag it pushed.
   workflow_dispatch:
     inputs:
-      tag:
-        description: Existing v tag on main, such as v0.2.0
+      tag_object:
+        description: Annotated Git object ID from Create release tag
+        required: true
+        type: string
+      creation_run:
+        description: Actions run ID recorded in the tag by Create release tag
         required: true
         type: string
 
@@ -19,19 +22,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 env:
-  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_TAG: ${{ github.ref_name }}
 
 jobs:
   source:
-    if: (github.event_name == 'push' && !github.event.deleted) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: >-
+      github.ref_type == 'tag' && startsWith(github.ref_name, 'v') &&
+      ((github.event_name == 'push' && github.event.created) ||
+      (github.event_name == 'workflow_dispatch' && inputs.tag_object != '' && inputs.creation_run != ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       commit: ${{ steps.resolve.outputs.commit }}
+      tag_object: ${{ steps.resolve.outputs.tag_object }}
       image: ${{ steps.resolve.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,11 +48,14 @@ jobs:
       - id: resolve
         name: Verify the tag is on main
         env:
-          PUSH_COMMIT: ${{ github.event_name == 'push' && github.sha || '' }}
+          EVENT_SHA: ${{ github.sha }}
+          EXPECTED_TAG_OBJECT: ${{ inputs.tag_object }}
+          CREATION_RUN: ${{ inputs.creation_run }}
         run: |
-          commit=$(sh scripts/release-commit.sh "$RELEASE_TAG" "$PUSH_COMMIT")
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/edu" >> "$GITHUB_OUTPUT"
+          commit=$(sh scripts/release-commit.sh "$RELEASE_TAG" "$EVENT_SHA" "$EXPECTED_TAG_OBJECT" "$CREATION_RUN")
+          tag_object=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{tag}")
+          printf '%s\n' "commit=$commit" "tag_object=$tag_object" \
+            "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/edu-cms" >> "$GITHUB_OUTPUT"
 
   build:
     needs: source
@@ -84,6 +94,9 @@ jobs:
     needs: [source, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment:
+      name: release
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
     permissions:
       contents: write
       packages: write
@@ -92,6 +105,7 @@ jobs:
       RELEASE_IMAGE: ${{ needs.source.outputs.image }}
     outputs:
       digest: ${{ steps.publish.outputs.digest }}
+      visibility: ${{ steps.publish.outputs.visibility }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,14 +121,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG_OBJECT: ${{ needs.source.outputs.tag_object }}
           RELEASE_DIR: ${{ runner.temp }}/dist
         run: |
-          sh scripts/release-commit.sh "$RELEASE_TAG" "$RELEASE_COMMIT"
+          sh scripts/release-commit.sh "$RELEASE_TAG" "$RELEASE_COMMIT" "$TAG_OBJECT"
+          remote_object=$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')
+          if [ "$remote_object" != "$TAG_OBJECT" ]; then
+            echo "The remote tag $RELEASE_TAG changed before publication" >&2
+            exit 1
+          fi
           printf '%s' "$GH_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           bash scripts/publish-release.sh
 
   verify:
     needs: [source, publish]
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
@@ -127,9 +150,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Pull by digest and verify the downloaded binary anonymously
+      - name: Pull by digest and verify the downloaded binary
         env:
           IMAGE: ${{ needs.source.outputs.image }}
           DIGEST: ${{ needs.publish.outputs.digest }}
           ARCH: ${{ matrix.arch }}
+          PACKAGE_VISIBILITY: ${{ needs.publish.outputs.visibility }}
+          GH_TOKEN: ${{ needs.publish.outputs.visibility != 'public' && github.token || '' }}
         run: bash tests/verify-release.sh "$RELEASE_TAG" "$IMAGE" "$DIGEST" "$ARCH"

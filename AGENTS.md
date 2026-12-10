@@ -2,7 +2,7 @@
 
 This file is for AI coding agents. People: start at [README.md](README.md); you do not need this file.
 
-This repository is `edu`: a static site generator for Markdown sites, written in Rust with only the standard library.
+This repository builds `edu-cms`, a static site generator for Markdown sites written with the Rust standard library.
 It builds <https://rust-edu.org/>, whose content lives in
 [rust-edu/rust-edu.github.io](https://github.com/rust-edu/rust-edu.github.io); that repository pins one commit of
 this one in its `generator.rev`.
@@ -21,34 +21,36 @@ this one in its `generator.rev`.
 ## Repository layout
 
 - `crates/`: the Cargo workspace's four `std`-only crates: `yaml` (`edu-yaml`), `markdown` (`edu-markdown`),
-  `template` (`edu-template`) and `site` (`edu-site`, binary `edu` with `check`, `build`, `serve`). Each has a
+  `template` (`edu-template`) and `site` (`edu-site`, binaries `edu-cms` and `edu`). Each has a
   `tests/` folder; `crates/site/tests/sites/` holds small fixture sites.
 - `Cargo.toml`, `Cargo.lock`, `clippy.toml`, `rustfmt.toml`, `rust-toolchain.toml`: workspace settings, the lockfile,
   lints, format and the pinned Rust.
-- `Dockerfile`: the static Linux `edu` image that releases publish to `ghcr.io/rust-edu/edu`.
+- `Dockerfile`: the static Linux CLI image that releases publish to `ghcr.io/rust-edu/edu-cms`.
 - `docs/`: the generator guide and, in `docs/design/`, historical plans and research notes.
 - `scripts/`: the lockfile guard, the Rust cooldown, the website fetch and the release scripts. `tests/`: their
   tests, the website check and the image check.
-- `.github/workflows/`: `ci.yml` (`make check` and `make check-website`) and `release.yml` (publishes a `v*` tag).
+- `.github/workflows/`: `ci.yml` runs the checks, `create-release-tag.yml` provides the Actions button to tag
+  a commit on `main`, and `release.yml` publishes from the version tag.
 - `target/` and `.cache/`: Cargo's build output and the cloned website, ignored by git. **Never edit them.**
 
 ## Commands and workflow
 
 - `make check` runs the lockfile guard, the Rust pin guard, `cargo fmt --all --check`, `cargo clippy` with
-  `-D warnings`, `cargo test`, all `--locked --offline`, and the release tag and cooldown tests. **Must pass before
+  `-D warnings`, `cargo test`, all `--locked --offline`, and the terminal, release tag and cooldown tests. **Must pass before
   a change is done.** CI runs it and `make check-website`, which checks rust-edu.org with the edu of the checkout
   (`WEBSITE=../rust-edu.github.io` uses a local website checkout instead of cloning `main`).
-- The `edu` CLI reads the site in its working directory. To try a change, build a copy of a fixture site, as the
+- The `edu-cms` CLI reads the site in its working directory. Run `edu-cms tui` interactively or `edu-cms ci` in a pipeline.
+  To try a change, build a copy of a fixture site, as the
   [README](README.md#install-and-build-a-site) shows, or run
-  `cargo run --manifest-path <checkout>/Cargo.toml -p edu-site -- serve --drafts` from inside a site.
+  `cargo run --manifest-path <checkout>/Cargo.toml --bin edu-cms -- serve --drafts` from inside a site.
 - **Fix causes, never weaken checks:** `edu check` and the guard report `file:line:col: error: …` with hints. Fix
   the underlying mistake; never weaken a check, lint or test to make it pass.
 - Start each change on a prefixed branch from current `main` and merge it through a pull request after the `check`
   status passes. Structure the PR with the headings of `.github/pull_request_template.md` (`## What changes`,
   `## Checks`, `## AI acknowledgement`), stating under *AI acknowledgement* which AI tools and models helped and how.
 - A release is an annotated `v<version>` tag on `main`, with `[workspace.package] version` in `Cargo.toml`,
-  `Cargo.lock` and the install commands of `README.md` already at that version. Pushing the tag runs
-  `release.yml`.
+  `Cargo.lock` and the install commands of `README.md` already at that version. Use **Create release tag** in
+  Actions or push an annotated tag to start `release.yml`.
 
 ## Rules for a change
 
