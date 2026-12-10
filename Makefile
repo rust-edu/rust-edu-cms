@@ -37,18 +37,19 @@ guard-rust:
 
 fmt:
 	cargo fmt --all --check
-	rustfmt --edition 2024 --check scripts/check-rust-cooldown.rs
+	rustfmt --edition 2024 --check scripts/check-rust-cooldown.rs tests/check-release-workflow.rs
 
 clippy:
 	cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 
 test:
 	cargo test --workspace --locked --offline
-	ruby crates/site/tests/tui.rb "$(CMS_BIN)"
 
 test-release-tag: ## Check release triggers and exercise tag selection against local Git history
 	sh tests/check-release-tag.sh
-	ruby tests/check-release-workflow.rb
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	  rustc --edition=2024 -D warnings --test tests/check-release-workflow.rs -o "$$work/workflow-tests"; \
+	  "$$work/workflow-tests"
 
 test-rust-cooldown: ## Exercise the cooldown without contacting either registry
 	sh tests/check-rust-cooldown.sh

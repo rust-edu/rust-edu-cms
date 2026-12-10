@@ -1,0 +1,155 @@
+use std::process::Command;
+
+const RELEASE: &str = ".github/workflows/release.yml";
+const CREATOR: &str = ".github/workflows/create-release-tag.yml";
+
+fn yaml(workflow: &str, query: &str) -> String {
+    let output = Command::new("yq")
+        .args(["-r0", query, workflow])
+        .output()
+        .expect("run Mike Farah's yq v4");
+    assert!(
+        output.status.success(),
+        "{workflow} ({query}): {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    // Drop yq's record delimiter while preserving any newline in the workflow value.
+    let mut value = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(
+        value.pop(),
+        Some('\0'),
+        "missing result for {workflow} ({query})"
+    );
+    value
+}
+
+fn check(workflow: &str, fields: &[(&str, &str)]) {
+    for &(query, expected) in fields {
+        assert_eq!(yaml(workflow, query), expected, "{workflow} ({query})");
+    }
+}
+
+#[test]
+fn release_accepts_new_tag_pushes_and_dispatches_on_version_tags() {
+    check(
+        RELEASE,
+        &[
+            (
+                ".on | keys | sort | @json",
+                r#"["push","workflow_dispatch"]"#,
+            ),
+            (".on.push | @json", r#"{"tags":["v*"]}"#),
+            (
+                ".on.workflow_dispatch.inputs | with_entries(.value |= [.required, .type]) | sort_keys(.) | @json",
+                r#"{"creation_run":[true,"string"],"tag_object":[true,"string"]}"#,
+            ),
+            (
+                ".jobs.source.if",
+                concat!(
+                    "github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && ",
+                    "((github.event_name == 'push' && github.event.created) || ",
+                    "(github.event_name == 'workflow_dispatch' && inputs.tag_object != '' && inputs.creation_run != ''))"
+                ),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn tag_button_only_runs_manually_on_main() {
+    check(
+        CREATOR,
+        &[
+            (".on | keys | @json", r#"["workflow_dispatch"]"#),
+            (".on.workflow_dispatch.inputs | keys | @json", r#"["tag"]"#),
+            (".permissions | @json", "{}"),
+            (".jobs.tag.if", "github.ref == 'refs/heads/main'"),
+            (".jobs.tag.permissions | @json", r#"{"contents":"write"}"#),
+            (".jobs.tag.steps[0].with.ref", "${{ github.sha }}"),
+            (".jobs.dispatch.needs", "tag"),
+            (
+                ".jobs.dispatch.permissions | @json",
+                r#"{"actions":"write"}"#,
+            ),
+            ("[.jobs[] | has(\"environment\")] | any", "false"),
+        ],
+    );
+}
+
+#[test]
+fn dispatch_targets_the_created_tag_and_passes_its_object_and_run() {
+    check(
+        CREATOR,
+        &[
+            (
+                ".jobs.dispatch.steps[0].env.GH_TOKEN",
+                "${{ github.token }}",
+            ),
+            (
+                ".jobs.dispatch.steps[0].env.TAG_OBJECT",
+                "${{ needs.tag.outputs.tag_object }}",
+            ),
+            (
+                ".jobs.dispatch.steps[0].env.RELEASE_TAG",
+                "${{ inputs.tag }}",
+            ),
+        ],
+    );
+
+    // Run the actual workflow step offline. The shell function records each argument to gh.
+    let step = yaml(CREATOR, ".jobs.dispatch.steps[0].run");
+    let tag_object = "a".repeat(40);
+    let script = format!("gh() {{ printf '%s\\0' \"$@\"; }}\n{step}");
+    let output = Command::new("/bin/bash")
+        .args(["-eu", "-c", &script])
+        .env_clear()
+        .env("PATH", "")
+        .env("GITHUB_REPOSITORY", "example/cms")
+        .env("GITHUB_RUN_ID", "41")
+        .env("RELEASE_TAG", "v1.0.0")
+        .env("TAG_OBJECT", &tag_object)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(
+        stdout.split_terminator('\0').collect::<Vec<_>>(),
+        [
+            "api",
+            "--method",
+            "POST",
+            "repos/example/cms/actions/workflows/release.yml/dispatches",
+            "-f",
+            "ref=v1.0.0",
+            "-f",
+            &format!("inputs[tag_object]={tag_object}"),
+            "-f",
+            "inputs[creation_run]=41"
+        ]
+    );
+}
+
+#[test]
+fn package_write_requires_the_tag_check_builds_and_release_environment() {
+    check(
+        RELEASE,
+        &[
+            (".permissions | @json", r#"{"contents":"read"}"#),
+            (r#"[.jobs[].permissions == "write-all"] | any"#, "false"),
+            (
+                r#".jobs | to_entries | map(select(.value.permissions.packages == "write") | .key) | @json"#,
+                r#"["publish"]"#,
+            ),
+            (".jobs.build.needs", "source"),
+            (
+                ".jobs.publish.needs | sort | @json",
+                r#"["build","source"]"#,
+            ),
+            (".jobs.publish.environment.name", "release"),
+        ],
+    );
+}
