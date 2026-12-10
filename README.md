@@ -142,9 +142,11 @@ The other packages work as path dependencies in the same way.
 ## Change the generator
 
 Run the checks from the repository root. `rust-toolchain.toml` selects Rust for the workspace checks.
-The cooldown guard and its tests use Rust and
-Mike Farah's `yq` v4. Install `yq` with `brew install yq` on macOS. The guard uses `curl` to fetch publication
-dates for changed pins. The terminal and release-workflow tests use Ruby, and the image commands use Docker.
+The dashboard tests run the CLI in a pseudo-terminal using `script` from util-linux on Linux or the system
+version on macOS and BSD.
+The release-workflow tests and the cooldown guard use Mike Farah's `yq` v4 to read YAML. Install it with
+`brew install yq` on macOS. The cooldown guard uses `curl` to fetch publication dates for changed pins.
+The image commands use Docker.
 
 | Command | What it does |
 |---|---|
