@@ -2,116 +2,30 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::io::{self, PipeWriter, Read, Write};
-use std::os::fd::OwnedFd;
-use std::os::unix::net::UnixStream;
+use std::io;
 use std::path::Path;
-use std::process::{self, Child, Command};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::process;
 
 #[path = "support/fixture.rs"]
 mod fixture;
+#[path = "support/terminal.rs"]
+mod terminal;
 
-const TIMEOUT: Duration = Duration::from_secs(5);
-const CMS: &str = env!("CARGO_BIN_EXE_edu-cms");
+use terminal::{Dashboard, PROMPT, Stream};
+
 const SITES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sites");
-
-struct Dashboard {
-    child: Child,
-    input: PipeWriter,
-    output: UnixStream,
-}
-
-impl Dashboard {
-    fn open(site: &Path, term: &str, subcommand: Option<&str>) -> io::Result<Self> {
-        let mut script = Command::new("script");
-        // util-linux takes a shell command. BSD script takes the executable and its arguments.
-        #[cfg(target_os = "linux")]
-        {
-            let command = if let Some(arg) = subcommand {
-                script.env("CMS_SUBCOMMAND", arg);
-                r#"exec "$CMS_BIN" "$CMS_SUBCOMMAND""#
-            } else {
-                r#"exec "$CMS_BIN""#
-            };
-            script.env("SHELL", "/bin/sh").env("CMS_BIN", CMS);
-            script.args(["-qec", command, "/dev/null"]);
-        }
-        #[cfg(not(target_os = "linux"))]
-        script.args(["-q", "/dev/null", CMS]).args(subcommand);
-
-        let (reader, input) = io::pipe()?;
-        let (output, writer) = UnixStream::pair()?;
-        output.set_read_timeout(Some(TIMEOUT))?;
-        let child = script
-            .current_dir(site)
-            .env("TERM", term)
-            .stdin(reader)
-            .stdout(OwnedFd::from(writer))
-            .spawn()?;
-        Ok(Self {
-            child,
-            input,
-            output,
-        })
-    }
-
-    fn frame(&mut self) -> io::Result<String> {
-        let deadline = Instant::now() + TIMEOUT;
-        let mut frame = Vec::new();
-        let mut chunk = [0; 4096];
-        while !frame.ends_with(b"Action (key + Enter)> ") {
-            let count = self.output.read(&mut chunk).map_err(|err| {
-                io::Error::new(
-                    err.kind(),
-                    format!(
-                        "reading dashboard prompt: {err}\n{}",
-                        String::from_utf8_lossy(&frame)
-                    ),
-                )
-            })?;
-            frame.extend_from_slice(&chunk[..count]);
-            assert!(
-                count > 0 && Instant::now() < deadline,
-                "dashboard did not reach its prompt:\n{}",
-                String::from_utf8_lossy(&frame)
-            );
-        }
-        String::from_utf8(frame).map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))
-    }
-
-    fn press(&mut self, key: char) -> io::Result<String> {
-        writeln!(self.input, "{key}")?;
-        self.frame()
-    }
-
-    fn quit(mut self) -> io::Result<()> {
-        writeln!(self.input, "q")?;
-        let deadline = Instant::now() + TIMEOUT;
-        loop {
-            if let Some(status) = self.child.try_wait()? {
-                assert!(status.success(), "dashboard exited with {status}");
-                return Ok(());
-            }
-            assert!(Instant::now() < deadline, "dashboard did not quit");
-            thread::sleep(Duration::from_millis(10));
-        }
-    }
-}
-
-impl Drop for Dashboard {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
 
 fn shows(frame: &str, expected: &str) {
     assert!(
         frame.contains(expected),
         "missing {expected:?} in:\n{frame}"
     );
+}
+
+fn quits(dashboard: Dashboard) -> io::Result<()> {
+    let status = dashboard.quit()?;
+    assert!(status.success(), "the dashboard exited with {status}");
+    Ok(())
 }
 
 struct ScratchSite<'a>(&'a Path);
@@ -141,7 +55,7 @@ fn check_build_and_toggle_drafts_from_the_default_dashboard() -> io::Result<()> 
     shows(&dashboard.press('d')?, "Build drafts: included");
     shows(&dashboard.press('b')?, "wrote 8 pages and 11 files");
     assert!(draft.is_file());
-    dashboard.quit()
+    quits(dashboard)
 }
 
 #[test]
@@ -158,5 +72,64 @@ fn inspect_all_pages_of_diagnostics_in_a_plain_terminal() -> io::Result<()> {
     shows(&last, "Page 3 of 3");
     shows(&last, "edu-cms: 22 errors in the site");
     shows(&dashboard.press('p')?, "Page 2 of 3");
-    dashboard.quit()
+    quits(dashboard)
+}
+
+#[test]
+fn a_key_that_the_menu_does_not_show_asks_for_one_that_it_does() -> io::Result<()> {
+    const NOTICE: &str = "Choose a key shown in the dashboard.";
+    let mut dashboard = Dashboard::open(&Path::new(SITES).join("valid"), "dumb", None)?;
+    dashboard.frame()?;
+    shows(&dashboard.press('x')?, NOTICE);
+    // The notice shows once, and the keys of the menu still work.
+    let next = dashboard.press('d')?;
+    shows(&next, "Build drafts: included");
+    assert!(!next.contains(NOTICE), "{next}");
+    quits(dashboard)
+}
+
+/// Inside a terminal, the dashboard still refuses to start when its input or its output alone goes
+/// elsewhere, and says so on the terminal through its error output.
+#[test]
+fn the_dashboard_needs_the_terminal_for_both_its_input_and_its_output() -> io::Result<()> {
+    for stream in [Stream::Input, Stream::Output] {
+        let (shown, status) =
+            Dashboard::run_with_elsewhere(&Path::new(SITES).join("valid"), stream)?;
+        assert_eq!(status.code(), Some(2), "{stream:?}: {shown}");
+        assert_eq!(
+            shown,
+            "edu-cms: the TUI requires a terminal for input and output. \
+             Use 'edu-cms ci' in a pipeline.\r\n",
+            "{stream:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The bytes of one action, as a terminal shows them: the echo of the key and of Enter, then a
+/// cleared screen and every line again, each ending in `\r\n`. The demo GIFs of Plan 0006 replay
+/// these bytes, so this test keeps a GIF and a real terminal alike.
+#[test]
+fn one_action_echoes_its_key_then_clears_the_screen_and_redraws_each_line() -> io::Result<()> {
+    let site = Path::new(SITES).join("valid");
+    // The dashboard shows its working directory, which the system gives without symbolic links.
+    let shown = fs::canonicalize(&site)?;
+    let menu = [
+        "\x1b[2J\x1b[H",
+        "edu-cms ",
+        env!("CARGO_PKG_VERSION"),
+        "\r\nSite  ",
+        &shown.display().to_string(),
+        "\r\n\r\n",
+        "[c] Check all pages    [b] Build public/\r\n",
+        "[d] Build drafts: excluded    [q] Quit\r\n\r\n",
+    ]
+    .concat();
+    let mut dashboard = Dashboard::open(&site, "xterm", None)?;
+    assert_eq!(dashboard.frame()?, format!("{menu}{PROMPT}"));
+    assert_eq!(
+        dashboard.press('c')?,
+        format!("c\r\n{menu}Check passed\r\n  checked 8 pages with 4 layouts\r\n{PROMPT}")
+    );
+    quits(dashboard)
 }

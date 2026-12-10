@@ -142,8 +142,8 @@ The other packages work as path dependencies in the same way.
 ## Change the generator
 
 Run the checks from the repository root. `rust-toolchain.toml` selects Rust for the workspace checks.
-The dashboard tests run the CLI in a pseudo-terminal using `script` from util-linux on Linux or the system
-version on macOS and BSD.
+The dashboard tests run the CLI in a pseudo-terminal that `script` opens: util-linux's on Linux, or the system's
+own on macOS and FreeBSD.
 The release-workflow tests and the cooldown guard use Mike Farah's `yq` v4 to read YAML. Install it with
 `brew install yq` on macOS. The cooldown guard uses `curl` to fetch publication dates for changed pins.
 The image commands use Docker.

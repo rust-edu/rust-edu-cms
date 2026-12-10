@@ -96,10 +96,11 @@ fn cms_help_version_and_usage_work_without_a_terminal() -> io::Result<()> {
         let output = cms(site, args)?;
         assert_eq!(output.status.code(), Some(2));
         assert!(output.stdout.is_empty());
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.contains("requires a terminal"), "{stderr}");
         assert!(
-            String::from_utf8(output.stderr)
-                .unwrap()
-                .contains("requires a terminal")
+            stderr.contains("Use 'edu-cms ci' in a pipeline."),
+            "{stderr}"
         );
     }
     for args in [&["tui", "extra"][..], &["ci", "--base-url"][..]] {
