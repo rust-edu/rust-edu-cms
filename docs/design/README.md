@@ -19,6 +19,7 @@ A plan sets a goal and the steps to it. Its status is the one written at the top
 |---|---|
 | [0002 — Own Markdown Site Generator](Plan-0002—Own-Markdown-Site-Generator.md) | Replacing Zola with a generator on the Rust standard library, built in Docker and published by GitHub Pages |
 | [0004 — Minifier Crate](Plan-0004—Minifier-Crate.md) | A fifth crate that publishes the stylesheet without its comments and indentation |
+| [0006 — Terminal Demo GIFs](Plan-0006—Terminal-Demo-GIFs.md) | GIFs of the dashboard in the README, recorded the same on any computer by a crate on the standard library, and end-to-end tests of the dashboard in Rust |
 
 ## Research
 
