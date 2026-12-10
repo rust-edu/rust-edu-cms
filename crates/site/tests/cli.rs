@@ -6,6 +6,10 @@ use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
+#[path = "support/fixture.rs"]
+mod fixture;
+use fixture::copy;
+
 fn edu(args: &[&str]) -> io::Result<Output> {
     Command::new(env!("CARGO_BIN_EXE_edu")).args(args).output()
 }
@@ -60,21 +64,6 @@ fn check_lists_each_bad_header_or_text_on_stderr_and_exits_with_1() {
         "edu: 5 errors in the site\n",
     );
     assert_eq!(String::from_utf8(output.stderr).unwrap(), expected);
-}
-
-/// Copies the folder `from` to `to`, with everything in it.
-fn copy(from: &Path, to: &Path) -> io::Result<()> {
-    fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from)? {
-        let entry = entry?;
-        let to = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            copy(&entry.path(), &to)?;
-        } else {
-            fs::copy(entry.path(), to)?;
-        }
-    }
-    Ok(())
 }
 
 fn cms(site: &Path, args: &[&str]) -> io::Result<Output> {
