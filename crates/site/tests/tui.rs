@@ -11,7 +11,7 @@ mod fixture;
 #[path = "support/terminal.rs"]
 mod terminal;
 
-use terminal::{Dashboard, PROMPT, Stream};
+use terminal::{Dashboard, PROMPT};
 
 const SITES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sites");
 
@@ -92,9 +92,19 @@ fn a_key_that_the_menu_does_not_show_asks_for_one_that_it_does() -> io::Result<(
 /// elsewhere, and says so on the terminal through its error output.
 #[test]
 fn the_dashboard_needs_the_terminal_for_both_its_input_and_its_output() -> io::Result<()> {
+    #[derive(Debug)]
+    enum Stream {
+        Input,
+        Output,
+    }
+
+    let site = Path::new(SITES).join("valid");
     for stream in [Stream::Input, Stream::Output] {
-        let (shown, status) =
-            Dashboard::run_with_elsewhere(&Path::new(SITES).join("valid"), stream)?;
+        let redirect = match stream {
+            Stream::Input => " </dev/null",
+            Stream::Output => " >/dev/null",
+        };
+        let (shown, status) = Dashboard::start(&site, "xterm", Some("tui"), redirect)?.wait()?;
         assert_eq!(status.code(), Some(2), "{stream:?}: {shown}");
         assert_eq!(
             shown,

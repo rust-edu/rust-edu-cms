@@ -62,9 +62,10 @@ website: ## Clone or update the website into .cache/website, unless WEBSITE name
 	  sh scripts/fetch-website.sh "$(WEBSITE_CACHE)" "$(WEBSITE_REPO)" "$(WEBSITE_REF)"; \
 	fi
 
-check-website: website ## Check, build and rebuild rust-edu.org with this checkout's edu
+check-website: website ## Check and build rust-edu.org with the CLI and the dashboard
 	cargo build -p edu-site --bin edu-cms --locked --offline
 	sh tests/check-website.sh "$(CMS_BIN)" "$(WEBSITE)"
+	EDU_WEBSITE="$(abspath $(WEBSITE))" cargo test -p edu-site --test website --locked --offline
 
 install: ## Install edu-cms and edu from this checkout into Cargo's bin directory
 	cargo install --path crates/site --bins --locked --offline

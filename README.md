@@ -37,6 +37,25 @@ edu-cms
 or `d` to include or exclude drafts on the next build. Press Enter after each key. The dashboard shows
 the result and file-level diagnostics. Use `n` and `p` to page through longer reports and `q` to quit.
 
+#### Try it on rust-edu.org
+
+From a [website checkout](https://github.com/rust-edu/rust-edu.github.io) beside `rust-edu-cms`, run
+`edu-cms` if you have it installed. To use this generator checkout instead, run
+
+```sh
+cargo run --manifest-path ../rust-edu-cms/Cargo.toml --bin edu-cms
+```
+
+To use the image pinned in the website's `Dockerfile`, run these commands from the same website folder.
+
+```sh
+image=$(sed -n 's/^FROM \(ghcr\.io\/rust-edu\/edu-cms:[^ ]*\) AS edu-cms$/\1/p' Dockerfile)
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/site" "$image" tui
+```
+
+Try `c`, `b`, `d`, `b`, then `q`, pressing Enter after each key. This checks the site, builds it in
+`public/`, rebuilds it with drafts and quits.
+
 ### Run in an existing pipeline
 
 From the site root, use `edu-cms ci` to check every page and then build the site into `public/`.
@@ -151,7 +170,7 @@ The image commands use Docker.
 | Command | What it does |
 |---|---|
 | `make check` | Checks the lockfile and Rust pins, runs formatting, linting and offline tests, exercises the dashboard in a terminal, and tests the release tag and Rust cooldown scripts. |
-| `make check-website` | Runs `edu-cms ci` on rust-edu.org's current `main`, checks the feed IDs of a fork and compares two builds. `WEBSITE=../rust-edu.github.io` uses a local website checkout. |
+| `make check-website` | Runs `edu-cms ci` on rust-edu.org's current `main`, checks the feed IDs of a fork, compares two builds and drives the dashboard on a fresh copy. `WEBSITE=../rust-edu.github.io` uses a local website checkout. |
 | `make guard-rust-cooldown` | Compiles the guard with the Rust version pinned at the merge base with `origin/main` or `RUST_COOLDOWN_BASE`. Checks changed Rust releases and Docker digests against the cooldown in `.github/dependabot.yml` before CI installs the proposed toolchain. |
 | `make install` | Installs `edu-cms` and `edu` from this checkout. |
 | `make test-image` | Builds the static Linux images of the `Dockerfile` and checks, builds and serves the fixture site and the website with them. |

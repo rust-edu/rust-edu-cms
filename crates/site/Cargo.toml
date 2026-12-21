@@ -20,5 +20,10 @@ path = "src/main.rs"
 name = "edu-cms"
 path = "src/bin/edu-cms/main.rs"
 
+# Only make check-website supplies the website checkout.
+[[test]]
+name = "website"
+test = false
+
 [lints]
 workspace = true
