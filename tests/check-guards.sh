@@ -1,0 +1,109 @@
+#!/bin/sh
+# Exercise the guards of the lockfile and the Rust pins, and the fetch of the website, on fixtures:
+# each spelling that Cargo, rustup or Docker reads and a guard could miss must fail.
+set -eu
+for var in $(git rev-parse --local-env-vars); do unset "$var"; done
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+root=$(pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+fail() {
+    echo "$1" >&2
+    exit 1
+}
+# Runs a guard that must fail with a message that has the text $1.
+reject() {
+    expected=$1
+    shift
+    if sh "$@" > /dev/null 2> "$work/error"; then fail "unexpectedly accepted: $expected"; fi
+    grep -Fq -- "$expected" "$work/error" || fail "expected '$expected', got: $(cat "$work/error")"
+}
+
+# The lockfile, with one entry added in each spelling.
+lock="$work/Cargo.lock"
+sh scripts/check-lock.sh Cargo.lock > /dev/null
+last=$(($(wc -l < Cargo.lock) + 1))
+reject_lock() {
+    { cat Cargo.lock && printf "$2"; } > "$lock"
+    reject "$1" scripts/check-lock.sh "$lock"
+}
+reject_lock 'which is not a crate of this workspace' '\n[[package]]\nname = "serde"\nversion = "1.0.0"\n'
+reject_lock 'from a registry or Git' '\n[[package]]\nname = "edu-yaml"\nversion = "1.0.0"\nsource = "registry+https://example.org"\n'
+reject_lock "Cargo.lock:$((last + 1)):1: error: Cargo does not write" '\n[[ package ]]\nname = "serde"\n'
+reject_lock "Cargo.lock:$((last + 2)):1: error: Cargo does not write" "\n[[package]]\nname = 'serde'\n"
+reject_lock "Cargo.lock:$((last + 2)):1: error: Cargo does not write" '\n[[package]]\n  name = "serde"\n'
+reject_lock "Cargo.lock:$last:1: error: Cargo does not write" '"source" = "git+https://example.org"\n'
+
+# The Rust pins, with one change to rust-toolchain.toml or the Dockerfile each.
+pins="$work/pins"
+fresh_pins() {
+    mkdir -p "$pins"
+    cp rust-toolchain.toml Dockerfile "$pins/"
+}
+reject_pins() { reject "$1" scripts/check-rust-pins.sh "$pins"; }
+fresh_pins
+sh scripts/check-rust-pins.sh "$pins"
+echo 1.99.0 > "$pins/rust-toolchain"
+reject_pins 'rust-toolchain:1:1: error: rustup reads this file'
+rm "$pins/rust-toolchain"
+{ printf '[decoy]\n' && cat rust-toolchain.toml; } > "$pins/rust-toolchain.toml"
+reject_pins 'rust-toolchain.toml:1:1: error: expected only'
+sed 's/^channel = /"channel" = /' rust-toolchain.toml > "$pins/rust-toolchain.toml"
+reject_pins 'error: expected only'
+sed 's/^channel = .*/channel = "1.99.0"/' rust-toolchain.toml > "$pins/rust-toolchain.toml"
+reject_pins 'bump both together'
+fresh_pins
+{ echo '# syntax=docker.io/example/frontend' && cat Dockerfile; } > "$pins/Dockerfile"
+reject_pins 'Dockerfile:1:1: error: a parser directive'
+digest=$(printf '%064d' 0)
+for from in 'FROM rust:latest AS compiler' "FROM docker.io/library/rust:latest@sha256:$digest AS compiler" \
+    "  from rust:1.99.0-alpine@sha256:$digest AS compiler" 'FROM \'; do
+    { cat Dockerfile && printf '%s\n' "$from"; } > "$pins/Dockerfile"
+    reject_pins 'error: expected `FROM scratch AS name`'
+done
+for from in 'COPY --from=docker.io/library/rust:latest / /' 'COPY --from="rust" / /' \
+    'RUN --mount=type=bind,from=rust,target=/rust true'; do
+    { cat Dockerfile && printf '%s\n' "$from"; } > "$pins/Dockerfile"
+    reject_pins 'does not name a stage of this file'
+done
+
+# The website, fetched into a repository that has work in progress. A missing, damaged or healthy
+# clone must end up at the website's commit, and leave the repository around it alone.
+git init -q -b main "$work/website"
+cd "$work/website"
+git config user.name Fixture
+git config user.email fixture@example.org
+echo website > README.md
+git add README.md
+git commit -qm website
+website=$(git rev-parse HEAD)
+git init -q -b main "$work/cms"
+cd "$work/cms"
+git config user.name Fixture
+git config user.email fixture@example.org
+echo cms > README.md
+git add README.md
+git commit -qm cms
+cms=$(git rev-parse HEAD)
+echo 'in progress' >> README.md
+clone=.cache/website
+fetch() { sh "$root/scripts/fetch-website.sh" "$clone" "$work/website" main > /dev/null; }
+for state in missing healthy empty no-head no-objects; do
+    case $state in
+        missing | healthy) ;;
+        empty) mkdir -p .cache/other && clone=.cache/other ;;
+        no-head) mv "$clone/.git/HEAD" "$work/HEAD" ;;
+        no-objects) mv "$clone/.git/objects" "$work/objects" ;;
+    esac
+    fetch || fail "the fetch failed over a clone that was $state"
+    [ "$(git --git-dir="$clone/.git" rev-parse HEAD)" = "$website" ] || fail "$state: not at the website's commit"
+    [ "$(git rev-parse HEAD)" = "$cms" ] && [ "$(git symbolic-ref HEAD)" = refs/heads/main ] &&
+        [ "$(cat README.md)" = "$(printf 'cms\nin progress')" ] ||
+        fail "$state: the fetch changed the repository around the clone"
+done
+if sh "$root/scripts/fetch-website.sh" "$clone" "--upload-pack=touch $work/injected; git-upload-pack" main > /dev/null 2>&1; then
+    fail 'the fetch took a repository name as an option'
+fi
+[ ! -e "$work/injected" ] || fail 'the fetch ran a command from the repository name'
+echo 'Verified the lockfile and Rust pin guards and the website fetch on fixtures.'

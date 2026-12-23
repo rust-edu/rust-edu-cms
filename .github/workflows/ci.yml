@@ -1,9 +1,9 @@
 name: ci
 
 # For each pull request and each push to main: `make check` (the lockfile, the Rust pins, the format,
-# the lints and the tests, offline), then rust-edu.org checked with the edu of this commit. The
-# rules of main require the status of the `check` job. On a pull request, a changed Rust pin must
-# also be a week old.
+# the lints and the tests, offline), the shell scripts linted, then rust-edu.org checked with the edu
+# of this commit. The rules of main require the status of the `check` job. On a pull request, a
+# changed Rust pin must also be a week old.
 on:
   pull_request:
   push:
@@ -18,7 +18,8 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # The system that release.yml builds and publishes on.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,5 +39,7 @@ jobs:
         run: rustup toolchain install --no-self-update
       - name: Check the lockfile, the format, the lints and the tests
         run: make check
+      - name: Lint the shell scripts
+        run: make shellcheck
       - name: Check rust-edu.org with this edu
         run: make check-website

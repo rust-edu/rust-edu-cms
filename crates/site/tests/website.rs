@@ -34,6 +34,10 @@ impl Website {
 
         let root =
             Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("website-{}", process::id()));
+        // An interrupted run leaves its folder behind, and process IDs come round again.
+        if root.try_exists()? {
+            fs::remove_dir_all(&root)?;
+        }
         fs::create_dir(&root)?;
         let site = Self { root };
         for name in ["content", "layouts", "static", "site.yaml", "urls.yaml"] {
@@ -51,7 +55,7 @@ impl Website {
             .current_dir(&self.root)
             .output()?;
         assert!(check.status.success(), "{check:?}");
-        let stdout = String::from_utf8(check.stdout).unwrap();
+        let stdout = String::from_utf8(check.stdout).map_err(io::Error::other)?;
         assert!(!stdout.is_empty());
         Ok(stdout)
     }

@@ -12,18 +12,21 @@ fi
 edu=$1
 website=$2
 case $edu in /*) ;; *) edu=$(pwd)/$edu ;; esac
+case $0 in /*) tests=${0%/*} ;; *) tests=$(pwd)/$(dirname "$0") ;; esac
 [ -f "$website/site.yaml" ] || { echo "$website: error: not a website checkout; there is no site.yaml" >&2; exit 1; }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/edu-website.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-# A copy of the site's inputs, so that neither the build nor the checks write into the checkout.
+# A copy of the site's inputs, so that neither the build nor the checks write into the checkout. It
+# leaves out the website's own scripts: this check runs on the computer of whoever calls it, so it
+# runs only code that a pull request to this repository brought in.
 mkdir "$work/site"
-for input in content layouts static site.yaml urls.yaml tests rust-toolchain.toml; do
+for input in content layouts static site.yaml urls.yaml; do
     if [ -e "$website/$input" ]; then cp -R "$website/$input" "$work/site/"; fi
 done
 cd "$work/site"
 "$edu" ci
-if [ -f tests/check-feed-ids.sh ]; then sh tests/check-feed-ids.sh "$edu"; fi
+sh "$tests/check-feed-ids.sh" "$edu"
 mv public "$work/first"
 "$edu" build
 diff -r "$work/first" public

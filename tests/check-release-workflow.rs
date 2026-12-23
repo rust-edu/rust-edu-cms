@@ -153,3 +153,76 @@ fn package_write_requires_the_tag_check_builds_and_release_environment() {
         ],
     );
 }
+
+/// The archives are signed before anyone can download them, and the image by the digest that was
+/// pushed. Only the job that publishes can sign.
+#[test]
+fn publish_signs_the_provenance_of_the_archives_and_the_image() {
+    check(
+        RELEASE,
+        &[
+            (
+                r#".jobs | to_entries | map(select(.value.permissions."id-token" == "write") | .key) | @json"#,
+                r#"["publish"]"#,
+            ),
+            (
+                r#"[.jobs.publish.steps[] | select(.id == "publish" or (.uses // "" | test("^actions/attest@"))) | .id // .with] | @json"#,
+                concat!(
+                    r#"[{"subject-path":"${{ runner.temp }}/dist/edu-cms-*.tar.gz"},"publish","#,
+                    r#"{"subject-name":"${{ needs.source.outputs.image }}","#,
+                    r#""subject-digest":"${{ steps.publish.outputs.digest }}"}]"#
+                ),
+            ),
+        ],
+    );
+}
+
+/// Each workflow pins its actions by commit, starts with a read-only token or none, keeps that token
+/// out of the checkout, and hands expressions to its scripts through the environment.
+#[test]
+fn workflows_pin_actions_and_keep_tokens_and_expressions_out_of_scripts() {
+    let mut workflows = 0;
+    for entry in std::fs::read_dir(".github/workflows").unwrap() {
+        let path = entry.unwrap().path();
+        let workflow = path.to_str().unwrap();
+        workflows += 1;
+        let permissions = yaml(workflow, ".permissions | @json");
+        assert!(
+            ["{}", r#"{"contents":"read"}"#].contains(&permissions.as_str()),
+            "{workflow}: {permissions}"
+        );
+        // Only the job that pushes the new tag leaves its token in the checkout.
+        let persisted = if workflow == CREATOR {
+            r#"["tag"]"#
+        } else {
+            "[]"
+        };
+        let writers = match workflow {
+            RELEASE => r#"["publish"]"#,
+            CREATOR => r#"["tag","dispatch"]"#,
+            _ => "[]",
+        };
+        check(
+            workflow,
+            &[
+                (
+                    r#"[.. | select(tag == "!!map" and has("uses")) | .uses | select(test("^[^@]+@[0-9a-f]{40}$") | not)] | @json"#,
+                    "[]",
+                ),
+                (
+                    r#"[.jobs[].steps[] | select(.run // "" | contains("${{")) | .run] | @json"#,
+                    "[]",
+                ),
+                (
+                    r#"[.jobs | to_entries | .[] | select([.value.steps[] | select(.uses // "" | test("^actions/checkout@")) | select(.with."persist-credentials" != false)] | length > 0) | .key] | @json"#,
+                    persisted,
+                ),
+                (
+                    r#"[.jobs | to_entries | .[] | select(.value.permissions // {} | [.. | select(. == "write" or . == "write-all")] | length > 0) | .key] | @json"#,
+                    writers,
+                ),
+            ],
+        );
+    }
+    assert!(workflows >= 3, "expected the three workflows");
+}

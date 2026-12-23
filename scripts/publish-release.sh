@@ -10,14 +10,21 @@ package_api="$owner_type/$GITHUB_REPOSITORY_OWNER/packages/container/${RELEASE_I
 archives=("edu-cms-$version-linux-amd64.tar.gz" "edu-cms-$version-linux-arm64.tar.gz")
 sha256sum "${archives[@]}" > SHA256SUMS
 
-# A retry after the first push reuses the index and checks the source on both platforms.
+# A retry after the first push reuses the index once its two images are the ones that this run tested.
+# Their labels alone would prove nothing, since whoever can push a package can also copy them.
 if skopeo inspect --raw "docker://$ref" > remote-index.json 2> lookup.err; then
     jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64","linux/arm64"]' remote-index.json >/dev/null
     digest=$(skopeo manifest-digest remote-index.json)
+    facts='{architecture, os, config, layers: .rootfs.diff_ids}'
     for arch in amd64 arm64; do
-        skopeo --override-os linux --override-arch "$arch" inspect --config "docker://$RELEASE_IMAGE@$digest" |
-            jq -e --arg commit "$RELEASE_COMMIT" --arg version "$version" \
-                '.config.Labels | .["org.opencontainers.image.revision"] == $commit and .["org.opencontainers.image.version"] == $version' >/dev/null
+        tested=$(skopeo inspect --config "docker-archive:runtime-$arch.tar" | jq -S "$facts")
+        pushed=$(skopeo --override-os linux --override-arch "$arch" inspect --config "docker://$RELEASE_IMAGE@$digest" | jq -S "$facts")
+        if [[ $tested != "$pushed" ]]; then
+            echo "$ref for linux/$arch is not the image that this run tested." >&2
+            echo 'If an earlier attempt of this release pushed it, use Re-run failed jobs, which keeps the tested images,' >&2
+            echo 'or have a package admin delete this version. Otherwise find out who pushed it.' >&2
+            exit 1
+        fi
     done
 else
     # An uncreated package can return 403 from GHCR's token service. Confirm its absence

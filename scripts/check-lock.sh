@@ -25,6 +25,14 @@ for line in $sources; do
     status=1
 done
 
+# Cargo reads an entry in any spelling of TOML, such as `"source" = …` or `name = '…'`, which the
+# checks here would miss. Accept only the lines that Cargo itself writes.
+unexpected=$({ grep -nEv '^(#.*|version = [0-9]+|\[\[package\]\]|name = "[a-z0-9_-]+"|version = "[0-9A-Za-z.+-]+"|source = .*|dependencies = \[| "[a-z0-9_-]+",|\])?$' "$lock" || :; } | cut -d: -f1)
+for line in $unexpected; do
+    echo "$lock:$line:1: error: Cargo does not write this line for a crate of this workspace; run cargo generate-lockfile --offline" >&2
+    status=1
+done
+
 names=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$lock" | LC_ALL=C sort)
 for name in $names; do
     case " $crates " in
