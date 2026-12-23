@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
-use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
@@ -13,9 +13,12 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::build::{self, Options, Output, Site};
 use crate::{check, count, links, report, urls};
 
-/// How long the server waits for the request of a connection, which a browser may open early, and for
-/// the client to take each part of the response.
+/// How long the server waits for the request of a connection, which a browser may open early.
 const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long the server waits for a client to take more of the response. A slow client that is still
+/// reading a large file may take nothing for several seconds.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The most bytes of the line and headers of a request that the server reads.
 const MAX_HEAD: usize = 8 * 1024;
@@ -44,6 +47,7 @@ enum Status {
     BadRequest,
     NotFound,
     NotAllowed,
+    Misdirected,
     Error,
 }
 
@@ -85,7 +89,7 @@ fn respond(
     built: &Mutex<Option<Built>>,
 ) -> io::Result<()> {
     stream.set_read_timeout(Some(TIMEOUT))?;
-    stream.set_write_timeout(Some(TIMEOUT))?;
+    stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
     let (method, response) = match request(&mut stream, Instant::now() + TIMEOUT)? {
         Ok((method, target)) => {
             let mut built = lock(built);
@@ -95,7 +99,7 @@ fn respond(
             };
             (method, response)
         }
-        Err(status) => (Method::Get, Response::text(status, status.line())),
+        Err(status) => (Method::Get, Response::text(status, status.reason())),
     };
     response.write(&mut stream, method)
 }
@@ -173,7 +177,7 @@ fn request(
         return Ok(Err(Status::BadRequest));
     }
     if !names_this_computer(&head) {
-        return Ok(Err(Status::BadRequest));
+        return Ok(Err(Status::Misdirected));
     }
     let method = match method {
         "GET" => Method::Get,
@@ -194,9 +198,11 @@ fn names_this_computer(head: &str) -> bool {
         .all(|(_, host)| {
             let host = host.trim();
             let name = host.split_once(':').map_or(host, |(name, _)| name);
+            let bracketed = host.strip_prefix('[').and_then(|ip| ip.strip_suffix(']'));
             name.eq_ignore_ascii_case("localhost")
                 || host.parse::<SocketAddr>().is_ok()
                 || host.parse::<IpAddr>().is_ok()
+                || bracketed.is_some_and(|ip| ip.parse::<Ipv6Addr>().is_ok())
         })
 }
 
@@ -274,7 +280,23 @@ impl Status {
             Self::BadRequest => "400 Bad Request",
             Self::NotFound => "404 Not Found",
             Self::NotAllowed => "405 Method Not Allowed",
+            Self::Misdirected => "421 Misdirected Request",
             Self::Error => "500 Internal Server Error",
+        }
+    }
+
+    /// What the body of a refused request says.
+    fn reason(self) -> &'static str {
+        match self {
+            Self::Misdirected => {
+                "421 Misdirected Request: open the preview at localhost or an IP address\n"
+            }
+            Self::Ok
+            | Self::Moved
+            | Self::BadRequest
+            | Self::NotFound
+            | Self::NotAllowed
+            | Self::Error => self.line(),
         }
     }
 }
@@ -381,6 +403,7 @@ mod tests {
             "Host: 127.0.0.1:1111",
             "Host: 192.168.1.5",
             "Host: [::1]:1111",
+            "Host: [::1]",
         ];
         for host in local {
             assert_eq!(parse(host), Ok(()), "{host}");
@@ -391,10 +414,11 @@ mod tests {
             "Host: localhost.example.org",
             "Host: 127.0.0.1.example.org:1111",
             "Host: localhost\r\nHost: example.org",
+            "Host: [example.org]",
             "Host:",
         ];
         for host in elsewhere {
-            assert_eq!(parse(host), Err(Status::BadRequest), "{host}");
+            assert_eq!(parse(host), Err(Status::Misdirected), "{host}");
         }
     }
 
@@ -489,11 +513,14 @@ mod tests {
         let (moved, missing) = (get("/chat"), get("/nothing/"));
         let bad = send(address, "nonsense\r\n\r\n");
         let post = send(address, "POST / HTTP/1.1\r\n\r\n");
+        let elsewhere = send(address, "GET / HTTP/1.1\r\nHost: example.org\r\n\r\n");
+        assert!(elsewhere.ends_with("open the preview at localhost or an IP address\n"));
         let lines = [
             (&moved, "HTTP/1.1 301 Moved Permanently\r\n"),
             (&missing, "HTTP/1.1 404 Not Found\r\n"),
             (&bad, "HTTP/1.1 400 Bad Request\r\n"),
             (&post, "HTTP/1.1 405 Method Not Allowed\r\n"),
+            (&elsewhere, "HTTP/1.1 421 Misdirected Request\r\n"),
         ];
         for (response, line) in lines {
             assert!(response.starts_with(line), "{response}");

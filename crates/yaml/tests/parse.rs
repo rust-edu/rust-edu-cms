@@ -67,10 +67,10 @@ fn nested_maps(depth: usize) -> String {
 }
 
 #[test]
-fn maps_and_lists_nest_at_most_8_deep() {
+fn a_map_or_list_is_under_at_most_8_keys() {
     let (open, close) = ("{a: ".repeat(8), "}".repeat(8));
     assert_eq!(shape(&nested_maps(8)), format!("{open}{{b: \"c\"}}{close}"));
-    // The ninth level, however many follow: the text once overflowed the stack.
+    // The ninth key, however many follow: the text once overflowed the stack.
     for depth in [9, 2000] {
         assert_eq!(error(&nested_maps(depth)), Some((10, 10, TooDeep)));
     }

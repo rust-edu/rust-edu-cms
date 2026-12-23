@@ -22,10 +22,11 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-mkdir "$work/website"
-for input in content layouts static site.yaml urls.yaml tests rust-toolchain.toml; do
+mkdir -p "$work/website/tests"
+for input in content layouts static site.yaml urls.yaml; do
     if [ -e "$website/$input" ]; then cp -R "$website/$input" "$work/website/"; fi
 done
+cp "$(dirname "$0")/check-feed-ids.sh" "$work/website/tests/"
 work=$(cd "$work" && pwd -P)
 for site in "$(cd "$workspace" && pwd -P)/crates/site/tests/sites/valid" "$work/website"; do
     echo "Testing check, build and serve with $site"

@@ -3,7 +3,7 @@
 
 use edu_markdown::ErrorKind::{
     BareUrl, EmphasisNextTo, EmphasisRun, Entity, Footnote, LinkDestination, NestedLink,
-    NoHeadingId, RawHtml, ReferenceLink, Strikethrough, TooDeep, UnmatchedEmphasis,
+    NoHeadingId, OpenEmphasis, RawHtml, ReferenceLink, Strikethrough, UnmatchedEmphasis,
 };
 use edu_markdown::{ErrorKind, to_html};
 
@@ -276,7 +276,7 @@ fn emphasis_nests_at_most_8_deep() {
     );
     // The ninth mark, however many follow: the text once overflowed the stack.
     for depth in [9, 100_000] {
-        assert_eq!(error(&nested_emphasis(depth)), Some((1, 25, TooDeep)));
+        assert_eq!(error(&nested_emphasis(depth)), Some((1, 25, OpenEmphasis)));
     }
 }
 

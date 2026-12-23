@@ -9,7 +9,7 @@
 
 use std::fmt;
 
-/// How many keys may hold a map or list; deeper nesting is an error, not a stack overflow.
+/// How many keys a map or list may be under; deeper nesting is an error, not a stack overflow.
 const MAX_DEPTH: usize = 8;
 
 /// A line and a column, both counted from 1; columns count characters, not bytes.
@@ -61,7 +61,7 @@ pub enum ErrorKind {
     BadIndent,
     ExpectedKey,
     ExpectedListItem,
-    /// A map or list under a key inside 8 others.
+    /// A map or list under more than 8 keys.
     TooDeep,
     /// A `- ` or `key:` with no value after it, and for a key, no lines indented under it.
     MissingValue,
@@ -403,7 +403,7 @@ impl fmt::Display for ErrorKind {
                 return write!(f, "duplicate key `{key}`, first on line {first_line}");
             }
             Self::TooDeep => {
-                return write!(f, "maps and lists nest at most {MAX_DEPTH} deep");
+                return write!(f, "a map or list may be under at most {MAX_DEPTH} keys");
             }
             Self::MissingHeader => "expected a line `---` that opens the header",
             Self::UnclosedHeader => "the header has no closing line `---`",

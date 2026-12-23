@@ -388,7 +388,7 @@ fn can_open_close(mark: char, before: Option<char>, after: Option<char>) -> Opti
 
 /// Pairs the delimiters of `inlines`, and of the links and images in them, into emphasis: each
 /// closer with the nearest opener of the same mark, which must be as long and have no unpaired
-/// opener after it. Any other delimiter is an error, and so is an opener inside [`MAX_DEPTH`] others.
+/// opener after it. Any other delimiter is an error, and so is an opener after [`MAX_DEPTH`] open ones.
 fn emphasis(inlines: &mut Vec<Inline<'_>>) -> Result<(), (usize, ErrorKind)> {
     for inline in inlines.iter_mut() {
         if let Inline::Link { text, .. } | Inline::Image { text, .. } = inline {
@@ -421,7 +421,7 @@ fn emphasis(inlines: &mut Vec<Inline<'_>>) -> Result<(), (usize, ErrorKind)> {
             }
             _ if delimiter.open => {
                 if openers.len() == MAX_DEPTH {
-                    return Err((delimiter.at, ErrorKind::TooDeep));
+                    return Err((delimiter.at, ErrorKind::OpenEmphasis));
                 }
                 openers.push((paired.len(), delimiter));
                 paired.push(inline);

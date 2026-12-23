@@ -25,12 +25,26 @@ for line in $(grep -nEv '^(#.*|\[toolchain\]|channel = "[0-9.]+"|components = \[
     fail "rust-toolchain.toml:$line:1" 'expected only [toolchain], channel, components and profile, each on one line'
 done
 
-for line in $(grep -niE '^[[:space:]]*#[[:space:]]*(syntax|escape|check)[[:space:]]*=' Dockerfile | numbers); do
+# grep takes a file with a NUL byte for a binary one and does not print its lines.
+if [ "$(tr -d '\000' < Dockerfile | wc -c)" != "$(wc -c < Dockerfile)" ]; then
+    fail Dockerfile:1:1 'expected ASCII text, without NUL bytes'
+    exit 1
+fi
+# Docker skips a byte order mark, joins a word that `\` splits, drops the quotes inside a flag and takes
+# files from a heredoc. The checks below read whole lines, so refuse what would hide a word from them.
+for line in $({
+    LC_ALL=C grep -anv '^[[:print:][:blank:]]*$' Dockerfile || :
+    LC_ALL=C grep -anE '[^[:space:]]\\[[:space:]]*$|(^|[[:space:]])--[A-Za-z-]*["'\''\\]|<<' Dockerfile || :
+} | numbers); do
+    fail "Dockerfile:$line:1" 'expected ASCII text, with each word on one line, no quotes in the name of a flag and no heredoc'
+done
+for line in $(grep -niE '^[[:space:]]*(#|//)[[:space:]]*(syntax|escape|check)[[:space:]]*=' Dockerfile | numbers); do
     fail "Dockerfile:$line:1" 'a parser directive changes how Docker reads this file; delete it'
 done
+# Each rust image has its version first in its tag, so that the comparison below sees all of them.
 for line in $(grep -niE '^[[:space:]]*FROM([[:space:]]|$)' Dockerfile |
-    grep -Ev '^[0-9]+:FROM (scratch|(rust|busybox):[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}) AS [a-z]+$' | numbers); do
-    fail "Dockerfile:$line:1" 'expected `FROM scratch AS name`, or rust or busybox with a tag and a SHA-256 digest'
+    grep -Ev '^[0-9]+:FROM (scratch|(rust:[0-9.]+-|busybox:)[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}) AS [a-z]+$' | numbers); do
+    fail "Dockerfile:$line:1" 'expected `FROM scratch AS name`, or rust:VERSION-SYSTEM or busybox:TAG with a SHA-256 digest'
 done
 # COPY and RUN --mount can also take files from an image: allow only the stages of this file.
 stages=" $(sed -n 's/^FROM .* AS \([a-z]*\)$/\1/p' Dockerfile | tr '\n' ' ')"

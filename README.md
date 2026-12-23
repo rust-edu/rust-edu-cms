@@ -94,8 +94,8 @@ sha256sum --check edu-cms.sha256
 ```
 
 The checksums show that the download is whole. Releases after `0.2.2` also have a signed record of where they were
-built. Use the [GitHub CLI](https://cli.github.com/) to check that this repository's release workflow built the
-archive from that tag.
+built. Use the [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`, to check that this
+repository's release workflow built the archive from that tag.
 
 ```sh
 gh attestation verify "$archive" --repo rust-edu/rust-edu-cms \

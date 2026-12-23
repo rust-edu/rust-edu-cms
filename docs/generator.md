@@ -79,8 +79,9 @@ flowchart LR
   `javascript:` addresses or HTML.
 - **Only the site's own files:** The generator refuses symbolic links, which could bring files from outside the
   repository into the site, and leaves out files and folders whose names start with `.`, such as `.DS_Store`.
-- **At most 8 levels:** Lists and quotes, emphasis, the maps and lists of YAML, and the `if` and `for` of a layout
-  each nest at most 8 deep, so that no page can exhaust the stack.
+- **At most 8 levels:** Lists and quotes nest at most 8 deep, and so do the `if` and `for` of a layout. A text may
+  have 8 marks of emphasis open, counted again inside a link or an image, and a YAML map or list may be under 8 keys.
+  This way, no page can exhaust the stack.
 
 [The website editing guide](https://github.com/rust-edu/rust-edu.github.io/blob/main/docs/editing.md) lists the types of file, the keys of a page's header and the Markdown, as an editor sees
 them.

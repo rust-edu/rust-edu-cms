@@ -17,8 +17,8 @@ mod inline;
 use std::collections::BTreeMap;
 use std::fmt;
 
-/// How many lists and quotes may hold a line, and how many marks of emphasis a text; deeper nesting is
-/// an error, not a stack overflow.
+/// How many lists and quotes may hold a line, and how many marks of emphasis may be open in a text;
+/// deeper nesting is an error, not a stack overflow.
 const MAX_DEPTH: usize = 8;
 
 /// A line and a column, both counted from 1; columns count characters, not bytes.
@@ -55,7 +55,7 @@ pub enum ErrorKind {
     Rule,
     /// A heading without a letter or digit to make its id from.
     NoHeadingId,
-    /// A list or quote inside 8 others, or emphasis inside 8 others.
+    /// A list or quote inside 8 others.
     TooDeep,
     /// A `<` before a letter, `/`, `!` or `?` that does not start an autolink: CommonMark may read
     /// it as HTML.
@@ -76,6 +76,8 @@ pub enum ErrorKind {
     /// A `*`, `**`, `_` or `__` that may start or end emphasis without a match of the same length
     /// in the same link text or paragraph, or with another one unmatched in between.
     UnmatchedEmphasis,
+    /// A mark that opens emphasis where 8 others are open: nested too deep, or never closed.
+    OpenEmphasis,
     /// A `*` or `_` next to a character outside ASCII whose class in Unicode's tables decides
     /// whether it starts or ends emphasis.
     EmphasisNextTo(char),
@@ -727,10 +729,7 @@ impl fmt::Display for ErrorKind {
             Self::Rule => "horizontal rules are not supported",
             Self::NoHeadingId => "a heading needs a letter or digit, for its id",
             Self::TooDeep => {
-                return write!(
-                    f,
-                    "lists, quotes and emphasis nest at most {MAX_DEPTH} deep"
-                );
+                return write!(f, "lists and quotes nest at most {MAX_DEPTH} deep");
             }
             Self::RawHtml => {
                 "HTML is not supported; write `\\<` for a `<`, or put code in backticks"
@@ -753,6 +752,13 @@ impl fmt::Display for ErrorKind {
             Self::UnmatchedEmphasis => {
                 "emphasis is `*text*` or `_text_`, and bold `**text**` or `__text__`; this mark \
                  has no match of its kind, or crosses another; write `\\*` or `\\_` to show it"
+            }
+            Self::OpenEmphasis => {
+                return write!(
+                    f,
+                    "{MAX_DEPTH} marks of emphasis are open before this one; close them, or write `\\*` \
+                     or `\\_` to show a mark"
+                );
             }
             Self::EmphasisNextTo(c) => {
                 return write!(

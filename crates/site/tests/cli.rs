@@ -204,6 +204,17 @@ fn a_diagnostic_shows_control_characters_as_escapes_on_one_line() -> io::Result<
     }
     let acts = |line: &str| line.starts_with("::") || line.chars().any(char::is_control);
     assert!(!errors.lines().any(acts), "{errors:?}");
+
+    // An error that stops the command at once names the file on the last line.
+    std::os::unix::fs::symlink("style.css", site.join("static/\u{1b}c\n::error::link.css"))?;
+    let output = cms(&site, &["check"])?;
+    assert_eq!(output.status.code(), Some(1));
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        errors.contains("\\u{1b}c\\n::error::link.css"),
+        "{errors:?}"
+    );
+    assert!(!errors.lines().any(acts), "{errors:?}");
     Ok(())
 }
 

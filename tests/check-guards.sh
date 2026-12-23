@@ -58,9 +58,21 @@ fresh_pins
 reject_pins 'Dockerfile:1:1: error: a parser directive'
 digest=$(printf '%064d' 0)
 for from in 'FROM rust:latest AS compiler' "FROM docker.io/library/rust:latest@sha256:$digest AS compiler" \
+    "FROM rust:latest@sha256:$digest AS compiler" "FROM rust:1.99.0@sha256:$digest AS compiler" \
     "  from rust:1.99.0-alpine@sha256:$digest AS compiler" 'FROM \'; do
     { cat Dockerfile && printf '%s\n' "$from"; } > "$pins/Dockerfile"
     reject_pins 'error: expected `FROM scratch AS name`'
+done
+{ cat Dockerfile && echo "FROM rust:1.99.0-alpine@sha256:$digest AS other"; } > "$pins/Dockerfile"
+reject_pins 'bump both together'
+{ echo '//syntax=docker.io/example/frontend' && cat Dockerfile; } > "$pins/Dockerfile"
+reject_pins 'Dockerfile:1:1: error: a parser directive'
+# Each spelling that Docker reads as an image and a check of whole lines would miss.
+for hidden in 'FR\\\nOM rust:latest AS other' 'COPY --fr\\\nom=rust / /' 'COPY --from\\\n=rust / /' \
+    'COPY --fr""om=rust / /' 'COPY --fr\\om=rust / /' '\357\273\277FROM rust:latest AS other' \
+    '\302\240FROM rust:latest AS other' '# \000' 'COPY <<END /x\nFROM scratch AS rust\nEND'; do
+    { cat Dockerfile && printf "$hidden\n"; } > "$pins/Dockerfile"
+    reject_pins 'error: expected ASCII text'
 done
 for from in 'COPY --from=docker.io/library/rust:latest / /' 'COPY --from="rust" / /' \
     'RUN --mount=type=bind,from=rust,target=/rust true'; do
