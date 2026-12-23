@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/demo",
     "crates/markdown",
     "crates/site",
     "crates/template",
@@ -9,6 +10,7 @@ members = [
 
 [workspace.dependencies]
 edu-markdown = { path = "crates/markdown" }
+edu-site = { path = "crates/site" }
 edu-template = { path = "crates/template" }
 edu-yaml = { path = "crates/yaml" }
 

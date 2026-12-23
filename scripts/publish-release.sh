@@ -69,8 +69,13 @@ printf '%s@%s\n' "$RELEASE_IMAGE" "$digest" > image-digest.txt
 
 # Only an interrupted draft can receive missing assets. Check every existing digest first.
 if [[ $state == new ]]; then
-    printf 'Linux archives contain the static edu-cms executable and its SHA-256 checksum. Verify the archive with SHA256SUMS.\n\nDocker image for amd64 and arm64: %s\n' \
-        "$(cat image-digest.txt)" > notes.md
+    {
+        printf 'Linux archives contain the static edu-cms executable and its SHA-256 checksum. Verify the archive with SHA256SUMS.\n\n'
+        printf 'Docker image for amd64 and arm64: %s\n\n' "$(cat image-digest.txt)"
+        printf 'Cargo needs the package name `edu-site` even with `--bin edu-cms` because `edu-demo` also provides a binary.\n\n'
+        printf '```sh\ncargo install --git https://github.com/%s --tag %s --locked --bin edu-cms edu-site\n```\n' \
+            "$GITHUB_REPOSITORY" "$RELEASE_TAG"
+    } > notes.md
     flags=(--verify-tag --draft)
     if [[ ${version%%+*} == *-* ]]; then flags+=(--prerelease); fi
     gh release create "$RELEASE_TAG" "${flags[@]}" --title "edu-cms $version" --notes-file notes.md

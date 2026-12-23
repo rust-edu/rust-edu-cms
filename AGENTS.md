@@ -20,9 +20,10 @@ this one in its `generator.rev`.
 
 ## Repository layout
 
-- `crates/`: the Cargo workspace's four `std`-only crates: `yaml` (`edu-yaml`), `markdown` (`edu-markdown`),
-  `template` (`edu-template`) and `site` (`edu-site`, binaries `edu-cms` and `edu`). Each has a
-  `tests/` folder; `crates/site/tests/sites/` holds small fixture sites.
+- `crates/`: the Cargo workspace's five `std`-only crates: `yaml` (`edu-yaml`), `markdown` (`edu-markdown`),
+  `template` (`edu-template`), `site` (`edu-site`, binaries `edu-cms` and `edu`) and `demo` (`edu-demo`, which
+  will record GIFs for the README and is excluded from releases). Each has a `tests/` folder. `crates/site/tests/sites/`
+  holds small fixture sites.
 - `Cargo.toml`, `Cargo.lock`, `clippy.toml`, `rustfmt.toml`, `rust-toolchain.toml`: workspace settings, the lockfile,
   lints, format and the pinned Rust.
 - `Dockerfile`: the static Linux CLI image that releases publish to `ghcr.io/rust-edu/edu-cms`.
@@ -56,7 +57,7 @@ this one in its `generator.rev`.
 ## Rules for a change
 
 - **Standard library only.** Do not add any external or extra workspace crate (`Cargo.lock` lists only
-  `edu-markdown`, `edu-site`, `edu-template`, `edu-yaml`, and `scripts/check-lock.sh` checks it).
+  `edu-demo`, `edu-markdown`, `edu-site`, `edu-template`, `edu-yaml`, and `scripts/check-lock.sh` checks it).
 - **No `unsafe`** (`unsafe_code = "forbid"`).
 - **No panics on input.** Return `Result` errors; never call `unwrap`, `expect` or `panic!` outside tests.
 - **Strict parsers.** Reject anything outside the supported YAML, Markdown or template subset with `file:line:col` and

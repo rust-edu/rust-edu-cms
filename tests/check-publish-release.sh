@@ -60,8 +60,10 @@ echo '[]' > releases
 echo '{"isDraft":true,"assets":[]}' > assets
 bash "$publish"
 grep -q '^manifest push ' writes
-grep -q '^release create ' writes
+grep -q '^release create .* --notes-file notes.md$' writes
 grep -q '^release edit v1.0.0 --draft=false$' writes
+grep -Fq "$(cat image-digest.txt)" notes.md
+grep -Fxq 'cargo install --git https://github.com/fixture/cms --tag v1.0.0 --locked --bin edu-cms edu-site' notes.md
 : > writes
 
 # Neither a draft nor a published release may receive a replacement image.

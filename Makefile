@@ -23,7 +23,7 @@ RELEASE_LABELS = $(if $(RELEASE_COMMIT),--label "org.opencontainers.image.revisi
 
 check: guard-lock guard-rust fmt clippy test test-guards test-release-tag test-rust-cooldown ## The lockfile, the Rust pins, the format, the lints and the tests
 
-guard-lock: ## Cargo.lock lists only the four crates of this workspace
+guard-lock: ## Cargo.lock lists only the five crates of this workspace
 	@sh scripts/check-lock.sh Cargo.lock
 
 guard-rust: ## The Dockerfile and rust-toolchain.toml name the same Rust, in the form that the guards read

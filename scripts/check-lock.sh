@@ -16,7 +16,7 @@ fi
 
 # A crate copied into crates/ has no source line, so the names are checked too. A pull request that
 # adds or removes a crate changes this list.
-crates='edu-markdown edu-site edu-template edu-yaml'
+crates='edu-demo edu-markdown edu-site edu-template edu-yaml'
 
 status=0
 sources=$({ grep -n '^[[:space:]]*source[[:space:]]*=' "$lock" || :; } | cut -d: -f1)

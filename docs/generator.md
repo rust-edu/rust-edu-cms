@@ -35,7 +35,7 @@ flowchart LR
     SITE --> OUT["Verified Content & HTML"]
 ```
 
-## The four crates
+## The five crates
 
 - `crates/yaml` (`edu-yaml`): block-style YAML maps, lists, lists of maps and `---` page headers; every scalar stays
   a string so `no` never becomes `false`.
@@ -62,6 +62,8 @@ flowchart LR
     again on a request after a change, and showing the errors, if any, instead of the page. It answers only at an IP
     address or `localhost`, also with `--bind`, so that a page of another site cannot read the drafts by pointing its
     own domain at your computer.
+- `crates/demo` (`edu-demo`) will record GIFs for the README. For now it provides only `gif.rs`, a GIF89a encoder
+  with one palette and LZW compression. Releases exclude this tool.
 
 ```mermaid
 flowchart LR
@@ -90,9 +92,9 @@ them.
 
 These hold for every change to `crates/`, whoever writes it.
 
-- **Standard library only.** Do not add a crate. `Cargo.lock` lists only the four crates of this workspace
+- **Standard library only.** Do not add a crate. `Cargo.lock` lists only the five crates of this workspace
   (`edition = "2024"`, `rust-version = "1.99"`). `make check` fails, on a laptop and in CI, when it lists a crate
-  from a registry or git, or any crate but these four, and Cargo compiles and tests with `--locked --offline`.
+  from a registry or git, or any crate but these five, and Cargo compiles and tests with `--locked --offline`.
 - **No `unsafe`.** The workspace forbids it (`unsafe_code = "forbid"`).
 - **No panics on input.** Return an error instead of calling `unwrap`, `expect` or `panic!`; only tests may call
   them. A seeded random-input test in each parser crate checks 5,000 damaged inputs per run.
