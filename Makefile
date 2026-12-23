@@ -1,6 +1,7 @@
 # The checks of CI, which run the same on a laptop: run `make check` before a change is done.
 # Cargo runs offline and with the lockfile as it is: the workspace uses no crate from elsewhere.
-.PHONY: check guard-lock guard-rust fmt clippy test test-release-tag test-rust-cooldown guard-rust-cooldown
+.PHONY: check guard-lock guard-rust fmt clippy test test-guards test-release-tag test-rust-cooldown
+.PHONY: guard-rust-cooldown shellcheck
 .PHONY: website check-website install image test-image release-artifacts
 
 # The website that this generator builds, rust-edu.org. `make check-website` clones it into
@@ -20,20 +21,13 @@ RELEASE_LABELS = $(if $(RELEASE_COMMIT),--label "org.opencontainers.image.revisi
     --label "org.opencontainers.image.version=$(patsubst v%,%,$(RELEASE_TAG))" \
     --label "org.opencontainers.image.source=$(RELEASE_SOURCE)")
 
-check: guard-lock guard-rust fmt clippy test test-release-tag test-rust-cooldown ## The lockfile, the Rust pins, the format, the lints and the tests
+check: guard-lock guard-rust fmt clippy test test-guards test-release-tag test-rust-cooldown ## The lockfile, the Rust pins, the format, the lints and the tests
 
 guard-lock: ## Cargo.lock lists only the four crates of this workspace
 	@sh scripts/check-lock.sh Cargo.lock
 
-# The Dockerfile and rust-toolchain.toml name the same Rust.
-guard-rust:
-	@image=$$(sed -n 's/^FROM rust:\([0-9.]*\)-.*/\1/p' Dockerfile); \
-	channel=$$(sed -n 's/^channel = "\([0-9.]*\)"$$/\1/p' rust-toolchain.toml); \
-	if [ -z "$$image" ] || [ "$$image" != "$$channel" ]; then \
-	  line=$$(grep -n '^FROM rust:' Dockerfile | head -n 1 | cut -d: -f1); \
-	  echo "Dockerfile:$${line:-1}:1: error: the FROM tag names Rust $${image:-?} and rust-toolchain.toml names $${channel:-?}; bump both together" >&2; \
-	  exit 1; \
-	fi
+guard-rust: ## The Dockerfile and rust-toolchain.toml name the same Rust, in the form that the guards read
+	@sh scripts/check-rust-pins.sh .
 
 fmt:
 	cargo fmt --all --check
@@ -41,12 +35,21 @@ fmt:
 
 clippy:
 	cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+	@# --all-targets leaves out a test that Cargo.toml marks `test = false`.
+	cargo clippy -p edu-site --test website --locked --offline -- -D warnings
+
+shellcheck: ## Lint the shell scripts with shellcheck, as CI does
+	shellcheck --severity=warning scripts/*.sh tests/*.sh
 
 test:
 	cargo test --workspace --locked --offline
 
-test-release-tag: ## Check release triggers and exercise tag selection against local Git history
+test-guards: ## Exercise the lockfile and Rust pin guards and the website fetch on fixtures
+	sh tests/check-guards.sh
+
+test-release-tag: ## Check release triggers, local tag selection and publication retries
 	sh tests/check-release-tag.sh
+	bash tests/check-publish-release.sh
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
 	  rustc --edition=2024 -D warnings --test tests/check-release-workflow.rs -o "$$work/workflow-tests"; \
 	  "$$work/workflow-tests"
@@ -54,7 +57,7 @@ test-release-tag: ## Check release triggers and exercise tag selection against l
 test-rust-cooldown: ## Exercise the cooldown without contacting either registry
 	sh tests/check-rust-cooldown.sh
 
-guard-rust-cooldown: ## Check the age of Rust pins changed since the PR base (locally, origin/main)
+guard-rust-cooldown: guard-rust ## Check the age of Rust pins changed since the PR base (locally, origin/main)
 	sh scripts/check-rust-cooldown.sh
 
 website: ## Clone or update the website into .cache/website, unless WEBSITE names another checkout
@@ -62,9 +65,10 @@ website: ## Clone or update the website into .cache/website, unless WEBSITE name
 	  sh scripts/fetch-website.sh "$(WEBSITE_CACHE)" "$(WEBSITE_REPO)" "$(WEBSITE_REF)"; \
 	fi
 
-check-website: website ## Check, build and rebuild rust-edu.org with this checkout's edu
+check-website: website ## Check and build rust-edu.org with the CLI and the dashboard
 	cargo build -p edu-site --bin edu-cms --locked --offline
 	sh tests/check-website.sh "$(CMS_BIN)" "$(WEBSITE)"
+	EDU_WEBSITE="$(if $(filter /%,$(WEBSITE)),,$(CURDIR)/)$(WEBSITE)" cargo test -p edu-site --test website --locked --offline
 
 install: ## Install edu-cms and edu from this checkout into Cargo's bin directory
 	cargo install --path crates/site --bins --locked --offline

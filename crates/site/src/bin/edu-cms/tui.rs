@@ -20,7 +20,7 @@ impl Results {
         };
         Self {
             heading: format!("{label} {status}"),
-            lines: text.lines().map(terminal_text).collect(),
+            lines: text.lines().map(edu_site::printable).collect(),
             page: 0,
         }
     }
@@ -51,26 +51,13 @@ impl Results {
     }
 }
 
-// A diagnostic or a path may contain terminal control characters from the site's files.
-fn terminal_text(text: &str) -> String {
-    let mut visible = String::new();
-    for ch in text.chars() {
-        if ch.is_control() {
-            visible.extend(ch.escape_default());
-        } else {
-            visible.push(ch);
-        }
-    }
-    visible
-}
-
 pub(super) fn run(
     site: &Path,
     mut input: impl BufRead,
     out: &mut impl Write,
     redraw: bool,
 ) -> io::Result<()> {
-    let directory = terminal_text(&site.display().to_string());
+    let directory = edu_site::printable(&site.display().to_string());
     let mut drafts = Drafts::Exclude;
     let mut results: Option<Results> = None;
     let mut notice = None;

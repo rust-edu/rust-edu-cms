@@ -9,6 +9,9 @@
 
 use std::fmt;
 
+/// How many keys a map or list may be under; deeper nesting is an error, not a stack overflow.
+const MAX_DEPTH: usize = 8;
+
 /// A line and a column, both counted from 1; columns count characters, not bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pos {
@@ -58,6 +61,8 @@ pub enum ErrorKind {
     BadIndent,
     ExpectedKey,
     ExpectedListItem,
+    /// A map or list under more than 8 keys.
+    TooDeep,
     /// A `- ` or `key:` with no value after it, and for a key, no lines indented under it.
     MissingValue,
     DuplicateKey {
@@ -143,7 +148,8 @@ fn parse_lines<'a>(
             });
         }
     }
-    Parser { lines, next: 0 }.map(0)
+    let (next, depth) = (0, 0);
+    Parser { lines, next, depth }.map(0)
 }
 
 /// The error for `c` if a line cannot hold it: a control character, or a noncharacter, which is
@@ -194,6 +200,8 @@ struct Parser<'a> {
     lines: Vec<Line<'a>>,
     /// The first line not parsed yet.
     next: usize,
+    /// How many keys hold that line.
+    depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -246,11 +254,16 @@ impl<'a> Parser<'a> {
             let kind = ErrorKind::MissingValue;
             return Err(Error { pos, kind });
         };
+        if self.depth == MAX_DEPTH {
+            return Err(first.error(first.content, ErrorKind::TooDeep));
+        }
+        self.depth += 1;
         let value = if list_item(first.content).is_some() {
             Value::List(self.list(first.indent())?)
         } else {
             Value::Map(self.map(first.indent())?)
         };
+        self.depth -= 1;
         let pos = first.pos(first.content);
         Ok(Node { pos, value })
     }
@@ -388,6 +401,9 @@ impl fmt::Display for ErrorKind {
         let message = match self {
             Self::DuplicateKey { key, first_line } => {
                 return write!(f, "duplicate key `{key}`, first on line {first_line}");
+            }
+            Self::TooDeep => {
+                return write!(f, "a map or list may be under at most {MAX_DEPTH} keys");
             }
             Self::MissingHeader => "expected a line `---` that opens the header",
             Self::UnclosedHeader => "the header has no closing line `---`",

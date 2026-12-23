@@ -2,7 +2,7 @@
 
 use edu_yaml::ErrorKind::{
     BadIndent, ColonInValue, ControlCharacter, DuplicateKey, ExpectedKey, ExpectedListItem,
-    Indicator, InvalidEscape, MissingHeader, MissingValue, Noncharacter, TextAfterQuote,
+    Indicator, InvalidEscape, MissingHeader, MissingValue, Noncharacter, TextAfterQuote, TooDeep,
     UnclosedHeader, UnclosedQuote,
 };
 use edu_yaml::{Entry, ErrorKind, Node, Pos, Value, parse, parse_front_matter};
@@ -56,6 +56,24 @@ fn maps_nest_under_keys() {
     let text = "footer:\n    license:\n      name: CC0\n    year: 2026\nnext: x\n";
     let expected = r#"{footer: {license: {name: "CC0"}, year: "2026"}, next: "x"}"#;
     assert_eq!(shape(text), expected);
+}
+
+/// `depth` keys, each indented under the one before, and a value under the last.
+fn nested_maps(depth: usize) -> String {
+    let keys: String = (0..depth)
+        .map(|n| format!("{}a:\n", " ".repeat(n)))
+        .collect();
+    format!("{keys}{}b: c\n", " ".repeat(depth))
+}
+
+#[test]
+fn a_map_or_list_is_under_at_most_8_keys() {
+    let (open, close) = ("{a: ".repeat(8), "}".repeat(8));
+    assert_eq!(shape(&nested_maps(8)), format!("{open}{{b: \"c\"}}{close}"));
+    // The ninth key, however many follow: the text once overflowed the stack.
+    for depth in [9, 2000] {
+        assert_eq!(error(&nested_maps(depth)), Some((10, 10, TooDeep)));
+    }
 }
 
 #[test]

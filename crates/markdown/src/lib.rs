@@ -14,9 +14,11 @@
 
 mod inline;
 
+use std::collections::BTreeMap;
 use std::fmt;
 
-/// How many lists and quotes may hold a line; deeper nesting is an error, not a stack overflow.
+/// How many lists and quotes may hold a line, and how many marks of emphasis may be open in a text;
+/// deeper nesting is an error, not a stack overflow.
 const MAX_DEPTH: usize = 8;
 
 /// A line and a column, both counted from 1; columns count characters, not bytes.
@@ -74,6 +76,8 @@ pub enum ErrorKind {
     /// A `*`, `**`, `_` or `__` that may start or end emphasis without a match of the same length
     /// in the same link text or paragraph, or with another one unmatched in between.
     UnmatchedEmphasis,
+    /// A mark that opens emphasis where 8 others are open: nested too deep, or never closed.
+    OpenEmphasis,
     /// A `*` or `_` next to a character outside ASCII whose class in Unicode's tables decides
     /// whether it starts or ends emphasis.
     EmphasisNextTo(char),
@@ -518,11 +522,12 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// The HTML so far, and the ids of its headings.
+/// The HTML so far, and the ids of its headings, each with the last number tried after it to make
+/// another heading's id unique.
 #[derive(Default)]
 struct Html {
     text: String,
-    ids: Vec<String>,
+    ids: BTreeMap<String, usize>,
 }
 
 impl Html {
@@ -593,15 +598,19 @@ impl Html {
         if base.is_empty() {
             return Err(line.error(ErrorKind::NoHeadingId));
         }
-        let (mut id, mut n) = (base.clone(), 0);
-        while self.ids.contains(&id) {
-            n += 1;
-            id = format!("{base}-{n}");
+        let mut id = base.clone();
+        if let Some(&last) = self.ids.get(&base) {
+            let mut n = last;
+            while self.ids.contains_key(&id) {
+                n += 1;
+                id = format!("{base}-{n}");
+            }
+            self.ids.insert(base, n);
         }
         self.text.push_str(&format!("<h{level} id=\"{id}\">"));
         inline::write(&mut self.text, &inlines);
         self.text.push_str(&format!("</h{level}>\n"));
-        self.ids.push(id);
+        self.ids.insert(id, 0);
         Ok(())
     }
 
@@ -743,6 +752,13 @@ impl fmt::Display for ErrorKind {
             Self::UnmatchedEmphasis => {
                 "emphasis is `*text*` or `_text_`, and bold `**text**` or `__text__`; this mark \
                  has no match of its kind, or crosses another; write `\\*` or `\\_` to show it"
+            }
+            Self::OpenEmphasis => {
+                return write!(
+                    f,
+                    "{MAX_DEPTH} marks of emphasis are open before this one; close them, or write `\\*` \
+                     or `\\_` to show a mark"
+                );
             }
             Self::EmphasisNextTo(c) => {
                 return write!(

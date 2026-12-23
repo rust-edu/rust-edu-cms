@@ -159,6 +159,31 @@ fn cms_ci_checks_all_pages_then_builds_with_the_requested_options() -> io::Resul
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn the_fork_feed_check_works_without_static_or_urls() -> io::Result<()> {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let source = manifest_dir.join("tests/sites/valid");
+    let site = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cms-feed");
+    let _ = fs::remove_dir_all(&site);
+    for input in ["content", "layouts"] {
+        copy(&source.join(input), &site.join(input))?;
+    }
+    let settings = fs::read_to_string(source.join("site.yaml"))?;
+    fs::write(
+        site.join("site.yaml"),
+        settings.replace("https://example.org", "https://rust-edu.org"),
+    )?;
+    let output = Command::new("sh")
+        .arg(manifest_dir.join("../../tests/check-feed-ids.sh"))
+        .arg(env!("CARGO_BIN_EXE_edu-cms"))
+        .current_dir(&site)
+        .output()?;
+    assert!(output.status.success(), "{output:?}");
+    assert!(!site.join("public").exists());
+    fs::remove_dir_all(site)
+}
+
 #[test]
 fn a_broken_draft_fails_ci_before_any_output_is_written() -> io::Result<()> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sites/valid");
@@ -176,6 +201,45 @@ fn a_broken_draft_fails_ci_before_any_output_is_written() -> io::Result<()> {
     assert!(errors.contains("content/news/draft.md:"), "{errors}");
     assert!(errors.contains("edu-cms: 1 error in the site"), "{errors}");
     assert!(!site.join("public").exists());
+    Ok(())
+}
+
+/// A header value and the name of a file can hold what a terminal or a CI log acts on, such as an
+/// escape sequence or a line that starts with `::error`.
+#[cfg(unix)]
+#[test]
+fn a_diagnostic_shows_control_characters_as_escapes_on_one_line() -> io::Result<()> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sites/valid");
+    let site = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cms-control");
+    let _ = fs::remove_dir_all(&site);
+    copy(&source, &site)?;
+    fs::write(
+        site.join("content/news/value.md"),
+        "---\ntitle: A\ndate: 2027-03-01\ntemplate: \"x\\n::error::from a value\"\n---\n",
+    )?;
+    fs::write(site.join("static/\u{1b}]0;name\u{7}\n::error::a.zip"), "")?;
+    let output = cms(&site, &["check"])?;
+    assert_eq!(output.status.code(), Some(1));
+    let errors = String::from_utf8(output.stderr).unwrap();
+    for shown in [
+        "x\\n::error::from a value",
+        "static/\\u{1b}]0;name\\u{7}\\n::error::a.zip:1:1: ",
+    ] {
+        assert!(errors.contains(shown), "missing {shown:?} in {errors:?}");
+    }
+    let acts = |line: &str| line.starts_with("::") || line.chars().any(char::is_control);
+    assert!(!errors.lines().any(acts), "{errors:?}");
+
+    // An error that stops the command at once names the file on the last line.
+    std::os::unix::fs::symlink("style.css", site.join("static/\u{1b}c\n::error::link.css"))?;
+    let output = cms(&site, &["check"])?;
+    assert_eq!(output.status.code(), Some(1));
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        errors.contains("\\u{1b}c\\n::error::link.css"),
+        "{errors:?}"
+    );
+    assert!(!errors.lines().any(acts), "{errors:?}");
     Ok(())
 }
 
@@ -230,15 +294,36 @@ fn serve_says_where_it_listens_and_serves_the_site_there() {
         .unwrap();
     let address = line
         .strip_prefix("serving http://")
-        .and_then(|rest| rest.strip_suffix("/ until Ctrl-C\n"));
-    let mut stream = TcpStream::connect(address.unwrap()).unwrap();
+        .and_then(|rest| rest.strip_suffix("/ until Ctrl-C\n"))
+        .unwrap();
+    let mut stream = TcpStream::connect(address).unwrap();
     stream
-        .write_all(b"GET /news/post/ HTTP/1.1\r\n\r\n")
+        .write_all(b"GET /news/post/ HTTP/1.1\r\nHost: localhost\r\n\r\n")
         .unwrap();
     let mut response = String::new();
     stream.read_to_string(&mut response).unwrap();
+    let rejected = [
+        ("", "400 Bad Request"),
+        ("Host: localhost:port\r\n", "400 Bad Request"),
+        ("Host: localhost\r\nHost: 127.0.0.1\r\n", "400 Bad Request"),
+        ("Host: mybox.local\r\n", "421 Misdirected Request"),
+    ]
+    .map(|(headers, status)| {
+        let mut client = TcpStream::connect(address).unwrap();
+        write!(client, "HEAD / HTTP/1.1\r\n{headers}\r\n").unwrap();
+        let mut reply = String::new();
+        client.read_to_string(&mut reply).unwrap();
+        (status, reply)
+    });
     server.kill().unwrap();
     server.wait().unwrap();
+    for (status, reply) in rejected {
+        assert!(
+            reply.starts_with(&format!("HTTP/1.1 {status}\r\n")),
+            "{reply}"
+        );
+        assert_eq!(reply.split_once("\r\n\r\n").unwrap().1, "", "{reply}");
+    }
 
     assert!(response.starts_with("HTTP/1.1 200 OK\r\n"), "{response}");
     assert!(response.contains("<h1>Rust Week: 2027</h1>"), "{response}");

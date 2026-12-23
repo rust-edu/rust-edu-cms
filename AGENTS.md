@@ -27,8 +27,8 @@ this one in its `generator.rev`.
   lints, format and the pinned Rust.
 - `Dockerfile`: the static Linux CLI image that releases publish to `ghcr.io/rust-edu/edu-cms`.
 - `docs/`: the generator guide and, in `docs/design/`, historical plans and research notes.
-- `scripts/`: the lockfile guard, the Rust cooldown, the website fetch and the release scripts. `tests/`: their
-  tests, the website check and the image check.
+- `scripts/`: the lockfile and Rust pin guards, the Rust cooldown, the website fetch and the release scripts.
+  `tests/`: their tests, the website check and the image check.
 - `.github/workflows/`: `ci.yml` runs the checks, `create-release-tag.yml` provides the Actions button to tag
   a commit on `main`, and `release.yml` publishes from the version tag.
 - `target/` and `.cache/`: Cargo's build output and the cloned website, ignored by git. **Never edit them.**
@@ -36,9 +36,10 @@ this one in its `generator.rev`.
 ## Commands and workflow
 
 - `make check` runs the lockfile guard, the Rust pin guard, `cargo fmt --all --check`, `cargo clippy` with
-  `-D warnings`, `cargo test`, all `--locked --offline`, and the terminal, release tag and cooldown tests. **Must pass before
-  a change is done.** CI runs it and `make check-website`, which checks rust-edu.org with the edu of the checkout
-  (`WEBSITE=../rust-edu.github.io` uses a local website checkout instead of cloning `main`).
+  `-D warnings`, `cargo test`, all `--locked --offline`, and the terminal, guard, release tag and cooldown tests.
+  **Must pass before a change is done.** CI runs it, `make shellcheck` and `make check-website`, which checks
+  rust-edu.org with the edu of the checkout (`WEBSITE=../rust-edu.github.io` uses a local website checkout instead of
+  cloning `main`).
 - The `edu-cms` CLI reads the site in its working directory. Run `edu-cms tui` interactively or `edu-cms ci` in a pipeline.
   To try a change, build a copy of a fixture site, as the
   [README](README.md#install-and-build-a-site) shows, or run

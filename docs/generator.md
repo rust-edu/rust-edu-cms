@@ -59,7 +59,9 @@ flowchart LR
     `base_url` of `site.yaml`, unless `--base-url` gives another, such as a fork's Pages site; the ids of the feeds'
     posts keep the `base_url` of `site.yaml`.
   - `edu serve` builds the site in memory and serves it at http://127.0.0.1:1111 as GitHub Pages would, building it
-    again on a request after a change, and showing the errors, if any, instead of the page.
+    again on a request after a change, and showing the errors, if any, instead of the page. It answers only at an IP
+    address or `localhost`, also with `--bind`, so that a page of another site cannot read the drafts by pointing its
+    own domain at your computer.
 
 ```mermaid
 flowchart LR
@@ -77,6 +79,9 @@ flowchart LR
   `javascript:` addresses or HTML.
 - **Only the site's own files:** The generator refuses symbolic links, which could bring files from outside the
   repository into the site, and leaves out files and folders whose names start with `.`, such as `.DS_Store`.
+- **At most 8 levels:** Lists and quotes nest at most 8 deep, and so do the `if` and `for` of a layout. A text may
+  have 8 marks of emphasis open, counted again inside a link or an image, and a YAML map or list may be under 8 keys.
+  This way, no page can exhaust the stack.
 
 [The website editing guide](https://github.com/rust-edu/rust-edu.github.io/blob/main/docs/editing.md) lists the types of file, the keys of a page's header and the Markdown, as an editor sees
 them.

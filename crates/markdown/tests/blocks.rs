@@ -43,6 +43,15 @@ fn a_heading_has_zola_s_id_made_unique_on_the_page() {
     assert_eq!(html("## Rust 🦀 — “docs”\n"), expected);
 }
 
+/// Each repeat of a heading once tried every number again from 1, which took minutes for a page
+/// like this one.
+#[test]
+fn many_equal_headings_get_their_ids_at_once() {
+    let page = html(&"# a\n".repeat(20_000));
+    assert!(page.starts_with("<h1 id=\"a\">a</h1>\n<h1 id=\"a-1\">a</h1>\n"));
+    assert!(page.ends_with("<h1 id=\"a-19999\">a</h1>\n"));
+}
+
 #[test]
 fn a_heading_ends_a_paragraph_but_needs_a_space_after_1_to_6_marks() {
     let expected = "<p>Text\n#hashtag\n####### seven</p>\n<h2 id=\"next\">Next</h2>\n";

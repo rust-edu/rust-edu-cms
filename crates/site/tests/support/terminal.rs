@@ -18,13 +18,6 @@ const CMS: &str = env!("CARGO_BIN_EXE_edu-cms");
 /// The end of every frame: the dashboard then waits for a line.
 pub(super) const PROMPT: &str = "Action (key + Enter)> ";
 
-/// A standard stream of the dashboard that a test sends to `/dev/null` instead of the terminal.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum Stream {
-    Input,
-    Output,
-}
-
 pub(super) struct Dashboard {
     child: Child,
     input: PipeWriter,
@@ -36,25 +29,15 @@ impl Dashboard {
     /// Opens the dashboard of `site` in a terminal named `term`, as `edu-cms` or as
     /// `edu-cms SUBCOMMAND`.
     pub(super) fn open(site: &Path, term: &str, subcommand: Option<&str>) -> io::Result<Self> {
-        Self::start(site, term, subcommand, None)
+        Self::start(site, term, subcommand, "")
     }
 
-    /// Runs `edu-cms tui` in `site` with `stream` sent to `/dev/null` instead of the terminal, and
-    /// returns what the terminal showed and the exit status.
-    pub(super) fn run_with_elsewhere(
-        site: &Path,
-        stream: Stream,
-    ) -> io::Result<(String, ExitStatus)> {
-        let mut dashboard = Self::start(site, "xterm", Some("tui"), Some(stream))?;
-        let shown = dashboard.read_until(None)?;
-        Ok((shown, dashboard.exit_status()?))
-    }
-
-    fn start(
+    /// Like `open`, with a fixed shell redirection for tests of the terminal requirement.
+    pub(super) fn start(
         site: &Path,
         term: &str,
         subcommand: Option<&str>,
-        elsewhere: Option<Stream>,
+        redirect: &'static str,
     ) -> io::Result<Self> {
         // A shell runs the dashboard. It reads the paths from the environment, so nothing needs
         // quoting, and `exec` leaves the dashboard as the only process in the terminal.
@@ -64,11 +47,7 @@ impl Dashboard {
             script.env("CMS_SUBCOMMAND", arg);
             line.push_str(r#" "$CMS_SUBCOMMAND""#);
         }
-        match elsewhere {
-            None => {}
-            Some(Stream::Input) => line.push_str(" </dev/null"),
-            Some(Stream::Output) => line.push_str(" >/dev/null"),
-        }
+        line.push_str(redirect);
         if cfg!(target_os = "linux") {
             // util-linux runs the line with $SHELL. -e passes on the exit status of the
             // dashboard, as macOS and FreeBSD script do by themselves.
@@ -128,8 +107,14 @@ impl Dashboard {
     /// Types `q` and Enter, and waits for the dashboard to exit.
     pub(super) fn quit(mut self) -> io::Result<ExitStatus> {
         writeln!(self.input, "q")?;
-        self.read_until(None)?;
-        self.exit_status()
+        let (_, status) = self.wait()?;
+        Ok(status)
+    }
+
+    /// Reads the rest of the terminal output and waits for the dashboard to exit.
+    pub(super) fn wait(mut self) -> io::Result<(String, ExitStatus)> {
+        let shown = self.read_until(None)?;
+        Ok((shown, self.exit_status()?))
     }
 
     /// Reads what the terminal shows until it ends with `end`, or with no `end` until the
