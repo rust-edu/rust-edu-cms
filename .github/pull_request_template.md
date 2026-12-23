@@ -10,7 +10,8 @@ line that does not apply. Comments like this one are not shown when you submit.
 ## Checks
 
 - [ ] The `check` of this pull request passes, or `make check` passes on my computer.
-- [ ] A change to `crates/` comes with its tests and adds no crate.
+- [ ] A change to `crates/` comes with its tests and adds no crate to the five there. (`edu-demo` records the README's
+      GIFs and is not part of a release.)
 - [ ] A change to the rendered HTML updates `crates/markdown/tests/golden/` on purpose.
 
 ## AI acknowledgement

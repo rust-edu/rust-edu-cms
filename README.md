@@ -2,8 +2,9 @@
 
 `edu-cms` checks, builds and serves Markdown sites through a terminal dashboard or a noninteractive CLI.
 The `edu-site` Cargo package provides both `edu-cms` and the existing `edu` executable, along with the
-`edu_site` Rust library. Three smaller libraries handle Markdown, YAML and HTML templates. All four use the Rust
-standard library and share a version in [Cargo.toml](Cargo.toml).
+`edu_site` Rust library. Three smaller libraries handle Markdown, YAML and HTML templates. A fifth crate, `edu-demo`,
+records the GIFs of this README and is not part of a release. All five use the Rust standard library and share a
+version in [Cargo.toml](Cargo.toml).
 
 `edu` builds <https://rust-edu.org/>, whose pages live in
 [rust-edu/rust-edu.github.io](https://github.com/rust-edu/rust-edu.github.io). The generator moved here from that

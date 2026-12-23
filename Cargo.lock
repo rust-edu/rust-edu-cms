@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "edu-demo"
+version = "0.2.2"
+dependencies = [
+ "edu-site",
+]
+
+[[package]]
 name = "edu-markdown"
 version = "0.2.2"
 

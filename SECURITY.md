@@ -1,9 +1,9 @@
 # Reporting a security issue
 
-This policy covers the `edu` CLI, its preview server and the four crates of this repository. We maintain them
-from `main` and release them as `v*` tags. If you found an issue in an older release, include its tag or commit
-so we can determine whether the current release is affected. For rust-edu.org itself and the workflow that
-deploys it, see the [website's security policy](https://github.com/rust-edu/rust-edu.github.io/blob/main/SECURITY.md).
+This policy covers the `edu` CLI, its preview server and the five crates of this repository. We maintain them
+from `main` and release all but `edu-demo` as `v*` tags. If you found an issue in an older release, include its
+tag or commit so we can determine whether the current release is affected. For rust-edu.org itself and the workflow
+that deploys it, see the [website's security policy](https://github.com/rust-edu/rust-edu.github.io/blob/main/SECURITY.md).
 
 ## How to reach us
 
