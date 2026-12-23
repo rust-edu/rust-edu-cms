@@ -1,8 +1,10 @@
-//! The site operations shared by `edu-cms` and `edu`. Callers supply the site root and the
-//! output writer. The binaries use the current directory and report command errors on stderr.
+//! The site operations shared by `edu-cms` and `edu`, and the dashboard of `edu-cms`. Callers
+//! supply the site root and the output writer, and the dashboard's input. The binaries use the
+//! current directory and report command errors on stderr.
 
 mod build;
 mod check;
+mod dashboard;
 mod feed;
 mod file;
 mod links;
@@ -23,6 +25,7 @@ use std::path::{Path, PathBuf};
 
 pub use build::{BaseUrl, Drafts, Options};
 pub use check::{ContentError, PageError, ValueError};
+pub use dashboard::{Redraw, run_dashboard};
 pub use file::FileError;
 pub use links::LinkError;
 pub use svg::SvgError;
