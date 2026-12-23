@@ -10,6 +10,25 @@ package_api="$owner_type/$GITHUB_REPOSITORY_OWNER/packages/container/${RELEASE_I
 archives=("edu-cms-$version-linux-amd64.tar.gz" "edu-cms-$version-linux-arm64.tar.gz")
 sha256sum "${archives[@]}" > SHA256SUMS
 
+# Even a draft names the pushed digest in its notes. Check for both kinds of release
+# before pushing anything. A failed lookup must not count as an unused version.
+state=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+    jq -ser --arg tag "$RELEASE_TAG" '
+        [.[][] | select(.tag_name == $tag) | .draft] |
+        if . == [] then "new" elif . == [true] then "draft" elif . == [false] then "published"
+        else error("expected at most one release for " + $tag) end')
+
+stop_retry() {
+    echo "$1" >&2
+    if [[ $state == published ]]; then
+        echo "Keep the published $RELEASE_TAG assets and image. Verify the original digest in image-digest.txt." >&2
+    else
+        echo 'Keep the image and any draft. Use Re-run failed jobs on the original run with its tested images.' >&2
+    fi
+    echo 'Investigate unexpected differences. If a rebuild is needed, release a new version.' >&2
+    exit 1
+}
+
 # A retry after the first push reuses the index once its two images are the ones that this run tested.
 # Their labels alone would prove nothing, since whoever can push a package can also copy them.
 if skopeo inspect --raw "docker://$ref" > remote-index.json 2> lookup.err; then
@@ -20,13 +39,14 @@ if skopeo inspect --raw "docker://$ref" > remote-index.json 2> lookup.err; then
         tested=$(skopeo inspect --config "docker-archive:runtime-$arch.tar" | jq -S "$facts")
         pushed=$(skopeo --override-os linux --override-arch "$arch" inspect --config "docker://$RELEASE_IMAGE@$digest" | jq -S "$facts")
         if [[ $tested != "$pushed" ]]; then
-            echo "$ref for linux/$arch is not the image that this run tested." >&2
-            echo 'If an earlier attempt of this release pushed it, use Re-run failed jobs, which keeps the tested images,' >&2
-            echo 'or have a package admin delete this version. Otherwise find out who pushed it.' >&2
-            exit 1
+            stop_retry "$ref for linux/$arch differs from the image that this run tested."
         fi
     done
 else
+    if [[ $state != new ]]; then
+        cat lookup.err >&2
+        stop_retry "Cannot find $ref for the $state release. The original digest must be preserved."
+    fi
     # An uncreated package can return 403 from GHCR's token service. Confirm its absence
     # with GitHub before attempting the first push. A failed lookup of an existing tag
     # must not overwrite it.
@@ -47,24 +67,29 @@ else
 fi
 printf '%s@%s\n' "$RELEASE_IMAGE" "$digest" > image-digest.txt
 
-# Finish an interrupted draft and compare existing assets by digest before uploading missing ones.
-if ! gh release view "$RELEASE_TAG" --json isDraft,assets > release.json; then
+# Only an interrupted draft can receive missing assets. Check every existing digest first.
+if [[ $state == new ]]; then
     printf 'Linux archives contain the static edu-cms executable and its SHA-256 checksum. Verify the archive with SHA256SUMS.\n\nDocker image for amd64 and arm64: %s\n' \
         "$(cat image-digest.txt)" > notes.md
-    flags=()
+    flags=(--verify-tag --draft)
     if [[ ${version%%+*} == *-* ]]; then flags+=(--prerelease); fi
-    gh release create "$RELEASE_TAG" --verify-tag --draft "${flags[@]}" --title "edu-cms $version" --notes-file notes.md
-    gh release view "$RELEASE_TAG" --json isDraft,assets > release.json
+    gh release create "$RELEASE_TAG" "${flags[@]}" --title "edu-cms $version" --notes-file notes.md
 fi
+gh release view "$RELEASE_TAG" --json isDraft,assets > release.json
+draft=$(jq -r '.isDraft' release.json)
+missing=()
 for asset in "${archives[@]}" SHA256SUMS image-digest.txt; do
     existing=$(jq -r --arg name "$asset" '.assets[] | select(.name == $name) | .digest' release.json)
     if [[ -z $existing ]]; then
-        gh release upload "$RELEASE_TAG" "$asset"
+        if [[ $draft != true ]]; then stop_retry "Missing published release asset: $asset"; fi
+        missing+=("$asset")
     elif [[ $existing != "sha256:$(sha256sum "$asset" | cut -d' ' -f1)" ]]; then
-        echo "Existing release asset differs: $asset" >&2
-        exit 1
+        stop_retry "Existing release asset differs: $asset"
     fi
 done
-if jq -e .isDraft release.json >/dev/null; then gh release edit "$RELEASE_TAG" --draft=false; fi
+if [[ $draft == true ]]; then
+    if (( ${#missing[@]} )); then gh release upload "$RELEASE_TAG" "${missing[@]}"; fi
+    gh release edit "$RELEASE_TAG" --draft=false
+fi
 visibility=$(gh api "$package_api" --jq '.visibility')
 printf 'digest=%s\nvisibility=%s\n' "$digest" "$visibility" >> "$GITHUB_OUTPUT"

@@ -7,6 +7,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 root=$(pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+work=$(cd "$work" && pwd -P)
 
 fail() {
     echo "$1" >&2
@@ -50,6 +51,14 @@ rm "$pins/rust-toolchain"
 { printf '[decoy]\n' && cat rust-toolchain.toml; } > "$pins/rust-toolchain.toml"
 reject_pins 'rust-toolchain.toml:1:1: error: expected only'
 sed 's/^channel = /"channel" = /' rust-toolchain.toml > "$pins/rust-toolchain.toml"
+reject_pins 'error: expected only'
+{ sed -n '/^channel = /p' rust-toolchain.toml && cat rust-toolchain.toml; } > "$pins/rust-toolchain.toml"
+reject_pins 'expected exactly one channel'
+{ cat rust-toolchain.toml && echo 'channel = "1.99.0"'; } > "$pins/rust-toolchain.toml"
+reject_pins 'expected exactly one channel'
+printf 'channel = "1.99.0"\n[toolchain]\n' > "$pins/rust-toolchain.toml"
+reject_pins 'expected exactly one channel'
+sed 's/^channel = .*/channel = "1.99"/' rust-toolchain.toml > "$pins/rust-toolchain.toml"
 reject_pins 'error: expected only'
 sed 's/^channel = .*/channel = "1.99.0"/' rust-toolchain.toml > "$pins/rust-toolchain.toml"
 reject_pins 'bump both together'
@@ -103,12 +112,14 @@ clone=.cache/website
 fetch() { sh "$root/scripts/fetch-website.sh" "$clone" "$work/website" main > /dev/null; }
 for state in missing healthy empty no-head no-objects; do
     case $state in
-        missing | healthy) ;;
+        missing) ;;
+        healthy) echo outdated > "$clone/old-file" ;;
         empty) mkdir -p .cache/other && clone=.cache/other ;;
         no-head) mv "$clone/.git/HEAD" "$work/HEAD" ;;
         no-objects) mv "$clone/.git/objects" "$work/objects" ;;
     esac
     fetch || fail "the fetch failed over a clone that was $state"
+    [ ! -e "$clone/old-file" ] || fail 'the fetch left a stale cache file'
     [ "$(git --git-dir="$clone/.git" rev-parse HEAD)" = "$website" ] || fail "$state: not at the website's commit"
     [ "$(git rev-parse HEAD)" = "$cms" ] && [ "$(git symbolic-ref HEAD)" = refs/heads/main ] &&
         [ "$(cat README.md)" = "$(printf 'cms\nin progress')" ] ||
@@ -118,4 +129,29 @@ if sh "$root/scripts/fetch-website.sh" "$clone" "--upload-pack=touch $work/injec
     fail 'the fetch took a repository name as an option'
 fi
 [ ! -e "$work/injected" ] || fail 'the fetch ran a command from the repository name'
+
+# A symlink in the cache path or Git metadata must never redirect checkout or clean.
+git clone -q "$work/website" "$work/author"
+echo editing >> "$work/author/README.md"
+echo draft > "$work/author/new.md"
+refuse_cache() {
+    reject "$1" "$root/scripts/fetch-website.sh" "$2" "$work/website" main
+    [ "$(git -C "$work/author" symbolic-ref HEAD)" = refs/heads/main ] &&
+        [ "$(tail -n 1 "$work/author/README.md")" = editing ] &&
+        [ "$(cat "$work/author/new.md")" = draft ] || fail 'the fetch changed the author checkout'
+}
+ln -s "$work/author" .cache/linked
+refuse_cache 'symbolic link' .cache/linked
+ln -s "$work" cache-link
+refuse_cache 'symbolic link' cache-link/author
+refuse_cache 'branch checked out' "$work/author"
+mkdir .cache/metadata
+ln -s "$work/author/.git" .cache/metadata/.git
+refuse_cache 'symbolic link' .cache/metadata
+mkdir .cache/linked-worktree
+printf 'gitdir: %s/author/.git\n' "$work" > .cache/linked-worktree/.git
+refuse_cache 'own .git directory' .cache/linked-worktree
+git init -q .cache/redirected
+git -C .cache/redirected config core.worktree "$work/author"
+refuse_cache 'worktree is outside the cache' .cache/redirected
 echo 'Verified the lockfile and Rust pin guards and the website fetch on fixtures.'

@@ -47,8 +47,9 @@ test:
 test-guards: ## Exercise the lockfile and Rust pin guards and the website fetch on fixtures
 	sh tests/check-guards.sh
 
-test-release-tag: ## Check release triggers and exercise tag selection against local Git history
+test-release-tag: ## Check release triggers, local tag selection and publication retries
 	sh tests/check-release-tag.sh
+	bash tests/check-publish-release.sh
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
 	  rustc --edition=2024 -D warnings --test tests/check-release-workflow.rs -o "$$work/workflow-tests"; \
 	  "$$work/workflow-tests"

@@ -172,18 +172,23 @@ The other packages work as path dependencies in the same way.
 Run the checks from the repository root. `rust-toolchain.toml` selects Rust for the workspace checks.
 The dashboard tests run the CLI in a pseudo-terminal that `script` opens: util-linux's on Linux, or the system's
 own on macOS and FreeBSD.
-The release-workflow tests and the cooldown guard use Mike Farah's `yq` v4 to read YAML. Install it with
-`brew install yq` on macOS. The cooldown guard uses `curl` to fetch publication dates for changed pins.
+The release-workflow tests and the cooldown guard use Mike Farah's `yq` v4 to read YAML. The offline release
+retry tests use `jq`. Install both with `brew install yq jq` on macOS. The cooldown guard uses `curl` to fetch
+publication dates for changed pins.
 The image commands use Docker, and `make shellcheck` uses [ShellCheck](https://www.shellcheck.net/).
 
 | Command | What it does |
 |---|---|
-| `make check` | Checks the lockfile and Rust pins, runs formatting, linting and offline tests, exercises the dashboard in a terminal, and tests the lockfile and pin guards, the website fetch, and the release tag and Rust cooldown scripts. |
+| `make check` | Checks the lockfile and Rust pins, runs formatting, linting and offline tests, exercises the dashboard in a terminal, and tests the guards, website fetch, release tags, publication retries and Rust cooldown. |
 | `make check-website` | Runs `edu-cms ci` on rust-edu.org's current `main`, checks the feed IDs of a fork, compares two builds and drives the dashboard on a fresh copy. It runs none of the website's own scripts. `WEBSITE=../rust-edu.github.io` uses a local website checkout. |
 | `make shellcheck` | Lints the shell scripts. |
 | `make guard-rust-cooldown` | Compiles the guard with the Rust version pinned at the merge base with `origin/main` or `RUST_COOLDOWN_BASE`. Checks changed Rust releases and Docker digests against the cooldown in `.github/dependabot.yml` before CI installs the proposed toolchain. |
 | `make install` | Installs `edu-cms` and `edu` from this checkout. |
 | `make test-image` | Builds the static Linux images of the `Dockerfile` and checks, builds and serves the fixture site and the website with them. |
+
+`make website` needs its own detached checkout in `.cache/website`. It refuses symbolic links and checked-out
+branches and saves a damaged cache alongside the new one. To use an existing website checkout without changing
+it, run `make check-website WEBSITE=../rust-edu.github.io`.
 
 CI runs `make check`, `make shellcheck` and `make check-website` for each pull request and push to `main`, and the cooldown for each
 pull request. Merging into `main` requires a pull request with a passing `check` against the current base.
@@ -218,9 +223,18 @@ To create the tag from a checkout of the merged commit, run `git tag -a v0.2.2 -
 If the requested tag differs from the workspace version, merge the version change and start a new
 **Create release tag** run on `main`. **Re-run failed jobs** uses the original commit. Use it for a
 temporary tag creation or dispatch failure, or in **Release edu-cms** to retry a failed build or publication.
-Once a run has pushed the image, **Re-run all jobs** stops at publication: it builds the image again, and the new
-one differs from the published one. The tested images are kept for 7 days. After that, a package admin has to delete
-the image version before a retry.
+
+Once the image has been pushed, keep it. **Re-run all jobs** replaces the tested images with new builds that may
+have different digests. The original run keeps its tested images for 7 days.
+
+- **Unpublished or draft release.** Use **Re-run failed jobs** on the original run. It checks both platforms
+  against the tested images and fills in missing draft assets after comparing the existing ones. Even a draft
+  records the original digest in its notes.
+- **Published release.** Keep the image and all assets. A retry verifies them without replacing them.
+  If the image is missing, investigate and restore the exact digest recorded in `image-digest.txt`.
+
+If the original artifacts have expired or been replaced and a rebuild is necessary, release a new version.
+Never delete the original image to make a retry pass. Existing downloads and website pins depend on it.
 
 The first tag published by this workflow creates the `edu-cms` container package. GitHub creates new
 container packages as private. To allow anonymous pulls, a package admin can set its visibility to **Public**.

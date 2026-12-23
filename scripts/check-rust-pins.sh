@@ -21,9 +21,16 @@ numbers() { cut -d: -f1; }
 if [ -e rust-toolchain ] || [ -L rust-toolchain ]; then
     fail rust-toolchain:1:1 'rustup reads this file instead of rust-toolchain.toml; delete it'
 fi
-for line in $(grep -nEv '^(#.*|\[toolchain\]|channel = "[0-9.]+"|components = \["[a-z", -]+"\]|profile = "[a-z]+")?$' rust-toolchain.toml | numbers); do
+for line in $(grep -nEv '^(#.*|\[toolchain\]|channel = "[0-9]+\.[0-9]+\.[0-9]+"|components = \["[a-z", -]+"\]|profile = "[a-z]+")?$' rust-toolchain.toml | numbers); do
     fail "rust-toolchain.toml:$line:1" 'expected only [toolchain], channel, components and profile, each on one line'
 done
+# rustup uses the channel under [toolchain]. The cooldown reads the first channel in a
+# proposal and all channels in the base, so the three readers must see the same single pin.
+channel=$(sed -n '/^\[toolchain\]$/{n;s/^channel = "\([0-9.]*\)"$/\1/p;}' rust-toolchain.toml)
+if [ "$(grep -cxF '[toolchain]' rust-toolchain.toml)" != 1 ] ||
+    [ "$(grep -c '^channel = ' rust-toolchain.toml)" != 1 ] || [ -z "$channel" ]; then
+    fail rust-toolchain.toml:1:1 'expected exactly one channel, directly under [toolchain]'
+fi
 
 # grep takes a file with a NUL byte for a binary one and does not print its lines.
 if [ "$(tr -d '\000' < Dockerfile | wc -c)" != "$(wc -c < Dockerfile)" ]; then
@@ -61,7 +68,6 @@ for found in $(grep -nv '^[[:space:]]*#' Dockerfile | grep -ioE '^[0-9]+:|from=[
 done
 
 image=$(sed -n 's/^FROM rust:\([0-9.]*\)-.*/\1/p' Dockerfile)
-channel=$(sed -n '/^\[toolchain\]$/{n;s/^channel = "\([0-9.]*\)"$/\1/p;}' rust-toolchain.toml)
 if [ -z "$image" ] || [ "$image" != "$channel" ]; then
     line=$(grep -n '^FROM rust:' Dockerfile | head -n 1 | numbers)
     fail "Dockerfile:${line:-1}:1" "the FROM tag names Rust ${image:-?} and rust-toolchain.toml names ${channel:-?}; bump both together"

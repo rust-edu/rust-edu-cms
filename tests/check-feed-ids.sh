@@ -6,7 +6,10 @@ set -eu
 fork=https://example.github.io/rust-edu
 work=$(mktemp -d "${TMPDIR:-/tmp}/edu-feed.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-cp -R content layouts static site.yaml urls.yaml "$work/"
+cp -R content layouts site.yaml "$work/"
+for input in static urls.yaml; do
+    if [ -e "$input" ]; then cp -R "$input" "$work/"; fi
+done
 cd "$work"
 "$@" build --drafts --base-url "$fork/"
 
