@@ -14,9 +14,11 @@
 
 mod inline;
 
+use std::collections::BTreeMap;
 use std::fmt;
 
-/// How many lists and quotes may hold a line; deeper nesting is an error, not a stack overflow.
+/// How many lists and quotes may hold a line, and how many marks of emphasis a text; deeper nesting is
+/// an error, not a stack overflow.
 const MAX_DEPTH: usize = 8;
 
 /// A line and a column, both counted from 1; columns count characters, not bytes.
@@ -53,7 +55,7 @@ pub enum ErrorKind {
     Rule,
     /// A heading without a letter or digit to make its id from.
     NoHeadingId,
-    /// A list or quote inside 8 others.
+    /// A list or quote inside 8 others, or emphasis inside 8 others.
     TooDeep,
     /// A `<` before a letter, `/`, `!` or `?` that does not start an autolink: CommonMark may read
     /// it as HTML.
@@ -518,11 +520,12 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// The HTML so far, and the ids of its headings.
+/// The HTML so far, and the ids of its headings, each with the last number tried after it to make
+/// another heading's id unique.
 #[derive(Default)]
 struct Html {
     text: String,
-    ids: Vec<String>,
+    ids: BTreeMap<String, usize>,
 }
 
 impl Html {
@@ -593,15 +596,19 @@ impl Html {
         if base.is_empty() {
             return Err(line.error(ErrorKind::NoHeadingId));
         }
-        let (mut id, mut n) = (base.clone(), 0);
-        while self.ids.contains(&id) {
-            n += 1;
-            id = format!("{base}-{n}");
+        let mut id = base.clone();
+        if let Some(&last) = self.ids.get(&base) {
+            let mut n = last;
+            while self.ids.contains_key(&id) {
+                n += 1;
+                id = format!("{base}-{n}");
+            }
+            self.ids.insert(base, n);
         }
         self.text.push_str(&format!("<h{level} id=\"{id}\">"));
         inline::write(&mut self.text, &inlines);
         self.text.push_str(&format!("</h{level}>\n"));
-        self.ids.push(id);
+        self.ids.insert(id, 0);
         Ok(())
     }
 
@@ -720,7 +727,10 @@ impl fmt::Display for ErrorKind {
             Self::Rule => "horizontal rules are not supported",
             Self::NoHeadingId => "a heading needs a letter or digit, for its id",
             Self::TooDeep => {
-                return write!(f, "lists and quotes nest at most {MAX_DEPTH} deep");
+                return write!(
+                    f,
+                    "lists, quotes and emphasis nest at most {MAX_DEPTH} deep"
+                );
             }
             Self::RawHtml => {
                 "HTML is not supported; write `\\<` for a `<`, or put code in backticks"

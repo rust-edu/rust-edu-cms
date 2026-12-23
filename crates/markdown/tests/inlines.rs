@@ -3,7 +3,7 @@
 
 use edu_markdown::ErrorKind::{
     BareUrl, EmphasisNextTo, EmphasisRun, Entity, Footnote, LinkDestination, NestedLink,
-    NoHeadingId, RawHtml, ReferenceLink, Strikethrough, UnmatchedEmphasis,
+    NoHeadingId, RawHtml, ReferenceLink, Strikethrough, TooDeep, UnmatchedEmphasis,
 };
 use edu_markdown::{ErrorKind, to_html};
 
@@ -256,6 +256,34 @@ fn emphasis_holds_and_wraps_links_code_and_lines() {
         html("## *Head* **bold**\n![*a* **b**](/i.png) [*a*](/x) *[a](/x)*\n"),
         expected
     );
+}
+
+/// `*a _b *a _b x b_ a* b_ a*`, nested `depth` deep.
+fn nested_emphasis(depth: usize) -> String {
+    let marks = ["*", "_"].into_iter().cycle().take(depth);
+    let open: String = marks.clone().map(|mark| format!("{mark}a ")).collect();
+    let close: Vec<String> = marks.map(|mark| format!(" a{mark}")).collect();
+    let close: String = close.into_iter().rev().collect();
+    format!("{open}x{close}\n")
+}
+
+#[test]
+fn emphasis_nests_at_most_8_deep() {
+    let (open, close) = ("<em>a ".repeat(8), " a</em>".repeat(8));
+    assert_eq!(
+        html(&nested_emphasis(8)),
+        format!("<p>{open}x{close}</p>\n")
+    );
+    // The ninth mark, however many follow: the text once overflowed the stack.
+    for depth in [9, 100_000] {
+        assert_eq!(error(&nested_emphasis(depth)), Some((1, 25, TooDeep)));
+    }
+}
+
+#[test]
+fn much_emphasis_in_one_paragraph_is_paired_at_once() {
+    let page = html(&format!("{}\n", "*a* ".repeat(50_000).trim_end()));
+    assert_eq!(page.matches("<em>a</em>").count(), 50_000);
 }
 
 #[test]

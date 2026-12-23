@@ -4,16 +4,17 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::build::{self, Options, Output, Site};
 use crate::{check, count, links, report, urls};
 
-/// How long the server waits for the request of a connection, which a browser may open early.
+/// How long the server waits for the request of a connection, which a browser may open early, and for
+/// the client to take each part of the response.
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The most bytes of the line and headers of a request that the server reads.
@@ -64,8 +65,8 @@ pub(crate) fn serve(listener: &TcpListener, root: &Path, options: &Options) {
     thread::scope(|scope| {
         for stream in listener.incoming().flatten() {
             let built = &built;
-            scope.spawn(move || {
-                // A connection that fails ends only itself.
+            // A connection that fails, or that the system has no thread for, ends only itself.
+            let _ = thread::Builder::new().spawn_scoped(scope, move || {
                 let _ = respond(stream, root, options, built);
             });
         }
@@ -84,7 +85,8 @@ fn respond(
     built: &Mutex<Option<Built>>,
 ) -> io::Result<()> {
     stream.set_read_timeout(Some(TIMEOUT))?;
-    let (method, response) = match request(&mut stream)? {
+    stream.set_write_timeout(Some(TIMEOUT))?;
+    let (method, response) = match request(&mut stream, Instant::now() + TIMEOUT)? {
         Ok((method, target)) => {
             let mut built = lock(built);
             let response = match &refresh(&mut built, root, options).site {
@@ -105,13 +107,15 @@ fn refresh<'a>(built: &'a mut Option<Built>, root: &Path, options: &Options) -> 
         Some(last) if last.sources == sources => built.insert(last),
         _ => {
             let site = build::plan(root, options).map_err(|error| report(&error));
-            match &site {
+            // The preview goes on without its log, such as when the reader of a pipe has ended.
+            let mut log = io::stderr().lock();
+            let _ = match &site {
                 Ok(site) => {
                     let files = count(site.files.len() - site.pages, "file");
-                    eprintln!("edu: built {} and {files}", count(site.pages, "page"));
+                    writeln!(log, "edu: built {} and {files}", count(site.pages, "page"))
                 }
-                Err(report) => eprint!("{report}"),
-            }
+                Err(report) => write!(log, "{report}"),
+            };
             built.insert(Built { sources, site })
         }
     }
@@ -133,14 +137,22 @@ fn sources(root: &Path) -> Sources {
     paths.into_iter().map(source).collect()
 }
 
-/// The method and the target of the request on `stream`, or the status that refuses it.
-fn request(stream: &mut impl Read) -> io::Result<Result<(Method, String), Status>> {
+/// The method and the target of the request on `stream`, or the status that refuses it, as when it is
+/// not whole at the `deadline`.
+fn request(
+    stream: &mut impl Read,
+    deadline: Instant,
+) -> io::Result<Result<(Method, String), Status>> {
     let mut head = Vec::new();
     let mut buffer = [0; 1024];
     // The head ends at its first empty line.
     let end = loop {
         if let Some(end) = head.windows(4).position(|end| end == b"\r\n\r\n") {
             break end;
+        }
+        // The timeout of the stream starts again with each byte; the deadline does not.
+        if Instant::now() > deadline {
+            return Ok(Err(Status::BadRequest));
         }
         let read = stream.read(&mut buffer)?;
         if read == 0 || head.len() > MAX_HEAD {
@@ -160,12 +172,32 @@ fn request(stream: &mut impl Read) -> io::Result<Result<(Method, String), Status
     if !version.starts_with("HTTP/1.") || !target.starts_with('/') {
         return Ok(Err(Status::BadRequest));
     }
+    if !names_this_computer(&head) {
+        return Ok(Err(Status::BadRequest));
+    }
     let method = match method {
         "GET" => Method::Get,
         "HEAD" => Method::Head,
         _ => return Ok(Err(Status::NotAllowed)),
     };
     Ok(Ok((method, target.to_owned())))
+}
+
+/// Whether each `Host` of the request `head` is an IP address or `localhost`, with a port or not. The
+/// page of another site can point its own domain at this computer (DNS rebinding) and read the
+/// preview, drafts included, but its requests still name that domain.
+fn names_this_computer(head: &str) -> bool {
+    head.lines()
+        .skip(1)
+        .filter_map(|line| line.split_once(':'))
+        .filter(|(name, _)| name.trim().eq_ignore_ascii_case("host"))
+        .all(|(_, host)| {
+            let host = host.trim();
+            let name = host.split_once(':').map_or(host, |(name, _)| name);
+            name.eq_ignore_ascii_case("localhost")
+                || host.parse::<SocketAddr>().is_ok()
+                || host.parse::<IpAddr>().is_ok()
+        })
 }
 
 /// The response to a request for `target`: a page for a path that ends with `/`, a file at its
@@ -311,9 +343,12 @@ mod tests {
 
     #[test]
     fn a_request_is_a_get_or_a_head_of_a_path() {
-        let parse = |text: &str| request(&mut text.as_bytes()).unwrap();
+        let parse = |text: &str| request(&mut text.as_bytes(), Instant::now() + TIMEOUT).unwrap();
         let get = Ok((Method::Get, "/news/?a=1".to_owned()));
-        assert_eq!(parse("GET /news/?a=1 HTTP/1.1\r\nHost: a\r\n\r\n"), get);
+        assert_eq!(
+            parse("GET /news/?a=1 HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+            get
+        );
         assert_eq!(
             parse("HEAD / HTTP/1.0\r\n\r\n"),
             Ok((Method::Head, "/".into()))
@@ -330,6 +365,58 @@ mod tests {
         }
         let long = format!("GET / HTTP/1.1\r\nCookie: {}\r\n\r\n", "a".repeat(MAX_HEAD));
         assert_eq!(parse(&long), Err(Status::BadRequest));
+    }
+
+    #[test]
+    fn a_request_names_an_ip_address_or_localhost_as_its_host() {
+        let parse = |host: &str| {
+            let head = format!("GET / HTTP/1.1\r\nAccept: a:b\r\n{host}\r\n\r\n");
+            request(&mut head.as_bytes(), Instant::now() + TIMEOUT)
+                .unwrap()
+                .map(|_| ())
+        };
+        let local = [
+            "Host: localhost",
+            "host:LOCALHOST:1111",
+            "Host: 127.0.0.1:1111",
+            "Host: 192.168.1.5",
+            "Host: [::1]:1111",
+        ];
+        for host in local {
+            assert_eq!(parse(host), Ok(()), "{host}");
+        }
+        let elsewhere = [
+            "Host: example.org:1111",
+            "HOST : example.org",
+            "Host: localhost.example.org",
+            "Host: 127.0.0.1.example.org:1111",
+            "Host: localhost\r\nHost: example.org",
+            "Host:",
+        ];
+        for host in elsewhere {
+            assert_eq!(parse(host), Err(Status::BadRequest), "{host}");
+        }
+    }
+
+    /// A client that sends its request a byte at a time, and never the end of it.
+    struct Slow;
+
+    impl Read for Slow {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            thread::sleep(Duration::from_millis(1));
+            buffer.fill(b'a');
+            Ok(1)
+        }
+    }
+
+    #[test]
+    fn a_request_has_one_deadline_however_many_parts_it_comes_in() {
+        // Without the deadline, the head would end only at MAX_HEAD, after 8 seconds or more.
+        let started = Instant::now();
+        let deadline = started + Duration::from_millis(50);
+        let refused = request(&mut Slow, deadline).unwrap();
+        assert_eq!(refused, Err(Status::BadRequest));
+        assert!(started.elapsed() < TIMEOUT);
     }
 
     #[test]
@@ -386,7 +473,12 @@ mod tests {
         let address = listener.local_addr().unwrap();
         let served = root.clone();
         thread::spawn(move || serve(&listener, &served, &LIVE));
-        let get = |path: &str| send(address, &format!("GET {path} HTTP/1.1\r\nHost: a\r\n\r\n"));
+        let get = |path: &str| {
+            send(
+                address,
+                &format!("GET {path} HTTP/1.1\r\nHost: {address}\r\n\r\n"),
+            )
+        };
         let home = get("/");
         let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n";
         assert!(home.starts_with(html), "{home}");

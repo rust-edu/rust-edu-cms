@@ -2,7 +2,9 @@
 //! emphasis, links, images, autolinks, backslash escapes, the character references `&amp;`,
 //! `&lt;`, `&gt;` and `&quot;`, and hard line breaks.
 
-use crate::{ErrorKind, escape, escape_attribute};
+use std::mem;
+
+use crate::{ErrorKind, MAX_DEPTH, escape, escape_attribute};
 
 /// A piece of the text of a paragraph or heading.
 pub(crate) enum Inline<'a> {
@@ -386,7 +388,7 @@ fn can_open_close(mark: char, before: Option<char>, after: Option<char>) -> Opti
 
 /// Pairs the delimiters of `inlines`, and of the links and images in them, into emphasis: each
 /// closer with the nearest opener of the same mark, which must be as long and have no unpaired
-/// opener after it. Any other delimiter is an error.
+/// opener after it. Any other delimiter is an error, and so is an opener inside [`MAX_DEPTH`] others.
 fn emphasis(inlines: &mut Vec<Inline<'_>>) -> Result<(), (usize, ErrorKind)> {
     for inline in inlines.iter_mut() {
         if let Inline::Link { text, .. } | Inline::Image { text, .. } = inline {
@@ -394,10 +396,11 @@ fn emphasis(inlines: &mut Vec<Inline<'_>>) -> Result<(), (usize, ErrorKind)> {
         }
     }
     let mut openers: Vec<(usize, Delimiter)> = Vec::new();
-    let mut index = 0;
-    while let Some(inline) = inlines.get(index) {
-        let &Inline::Delimiter(delimiter) = inline else {
-            index += 1;
+    // The inlines go to a new list: taking each pair out of the old one would move all after it.
+    let mut paired = Vec::with_capacity(inlines.len());
+    for inline in mem::take(inlines) {
+        let Inline::Delimiter(delimiter) = inline else {
+            paired.push(inline);
             continue;
         };
         let same_mark = |&(_, opener): &(usize, Delimiter)| opener.mark == delimiter.mark;
@@ -411,21 +414,22 @@ fn emphasis(inlines: &mut Vec<Inline<'_>>) -> Result<(), (usize, ErrorKind)> {
                     return Err((delimiter.at, ErrorKind::UnmatchedEmphasis));
                 }
                 openers.truncate(found);
-                let text: Vec<_> = inlines.drain(start + 1..index).collect();
-                inlines.remove(start + 1);
+                let text = paired.split_off(start + 1);
+                paired.truncate(start);
                 let strong = delimiter.len == 2;
-                if let Some(inline) = inlines.get_mut(start) {
-                    *inline = Inline::Emphasis { strong, text };
-                }
-                index = start + 1;
+                paired.push(Inline::Emphasis { strong, text });
             }
             _ if delimiter.open => {
-                openers.push((index, delimiter));
-                index += 1;
+                if openers.len() == MAX_DEPTH {
+                    return Err((delimiter.at, ErrorKind::TooDeep));
+                }
+                openers.push((paired.len(), delimiter));
+                paired.push(inline);
             }
             _ => return Err((delimiter.at, ErrorKind::UnmatchedEmphasis)),
         }
     }
+    *inlines = paired;
     match openers.first() {
         Some((_, opener)) => Err((opener.at, ErrorKind::UnmatchedEmphasis)),
         None => Ok(()),

@@ -179,6 +179,34 @@ fn a_broken_draft_fails_ci_before_any_output_is_written() -> io::Result<()> {
     Ok(())
 }
 
+/// A header value and the name of a file can hold what a terminal or a CI log acts on, such as an
+/// escape sequence or a line that starts with `::error`.
+#[cfg(unix)]
+#[test]
+fn a_diagnostic_shows_control_characters_as_escapes_on_one_line() -> io::Result<()> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sites/valid");
+    let site = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cms-control");
+    let _ = fs::remove_dir_all(&site);
+    copy(&source, &site)?;
+    fs::write(
+        site.join("content/news/value.md"),
+        "---\ntitle: A\ndate: 2027-03-01\ntemplate: \"x\\n::error::from a value\"\n---\n",
+    )?;
+    fs::write(site.join("static/\u{1b}]0;name\u{7}\n::error::a.zip"), "")?;
+    let output = cms(&site, &["check"])?;
+    assert_eq!(output.status.code(), Some(1));
+    let errors = String::from_utf8(output.stderr).unwrap();
+    for shown in [
+        "x\\n::error::from a value",
+        "static/\\u{1b}]0;name\\u{7}\\n::error::a.zip:1:1: ",
+    ] {
+        assert!(errors.contains(shown), "missing {shown:?} in {errors:?}");
+    }
+    let acts = |line: &str| line.starts_with("::") || line.chars().any(char::is_control);
+    assert!(!errors.lines().any(acts), "{errors:?}");
+    Ok(())
+}
+
 #[test]
 fn build_writes_the_site_into_public_and_says_how_much() {
     let sites = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sites");

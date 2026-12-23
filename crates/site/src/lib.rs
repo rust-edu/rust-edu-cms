@@ -225,17 +225,33 @@ pub fn report(error: &Error) -> String {
     report_for("edu", error)
 }
 
-/// Formats the diagnostics and cause chain for the executable that ran the command.
+/// `text` with each control character as its escape, such as `\u{1b}`. A path or a value from the
+/// site's files may hold one, and a terminal or a CI log would act on it.
+pub fn printable(text: &str) -> String {
+    let mut visible = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_control() {
+            visible.extend(c.escape_default());
+        } else {
+            visible.push(c);
+        }
+    }
+    visible
+}
+
+/// Formats the diagnostics and cause chain for the executable that ran the command, each error on
+/// one line whatever its text holds.
 pub fn report_for(program: &str, error: &Error) -> String {
     let mut report = String::new();
     if let Error::Content(errors) = error {
         for error in errors {
-            report.push_str(&format!("{error}\n"));
+            report.push_str(&printable(&error.to_string()));
+            report.push('\n');
         }
     }
-    report.push_str(&format!("{program}: {error}"));
+    report.push_str(&printable(&format!("{program}: {error}")));
     for cause in iter::successors(error.source(), |&cause| cause.source()) {
-        report.push_str(&format!(": {cause}"));
+        report.push_str(&printable(&format!(": {cause}")));
     }
     report.push('\n');
     report
