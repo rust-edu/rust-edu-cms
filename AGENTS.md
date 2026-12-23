@@ -22,7 +22,7 @@ this one in its `generator.rev`.
 
 - `crates/`: the Cargo workspace's five `std`-only crates: `yaml` (`edu-yaml`), `markdown` (`edu-markdown`),
   `template` (`edu-template`), `site` (`edu-site`, binaries `edu-cms` and `edu`) and `demo` (`edu-demo`, which
-  records the README's GIFs and is not part of a release). Each has a `tests/` folder; `crates/site/tests/sites/`
+  will record GIFs for the README and is excluded from releases). Each has a `tests/` folder. `crates/site/tests/sites/`
   holds small fixture sites.
 - `Cargo.toml`, `Cargo.lock`, `clippy.toml`, `rustfmt.toml`, `rust-toolchain.toml`: workspace settings, the lockfile,
   lints, format and the pinned Rust.

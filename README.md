@@ -3,8 +3,8 @@
 `edu-cms` checks, builds and serves Markdown sites through a terminal dashboard or a noninteractive CLI.
 The `edu-site` Cargo package provides both `edu-cms` and the existing `edu` executable, along with the
 `edu_site` Rust library. Three smaller libraries handle Markdown, YAML and HTML templates. A fifth crate, `edu-demo`,
-records the GIFs of this README and is not part of a release. All five use the Rust standard library and share a
-version in [Cargo.toml](Cargo.toml).
+will record GIFs for this README. It currently provides only the GIF encoder and is excluded from releases.
+All five use the Rust standard library and share a version in [Cargo.toml](Cargo.toml).
 
 `edu` builds <https://rust-edu.org/>, whose pages live in
 [rust-edu/rust-edu.github.io](https://github.com/rust-edu/rust-edu.github.io). The generator moved here from that
@@ -74,6 +74,9 @@ Install the CLI of a tagged release with Cargo, or download its static Linux bin
 Releases through `0.1.1` provide the earlier `edu` executable, from source only: build it from the
 [`v0.1.1` tag](https://github.com/rust-edu/rust-edu-cms/tree/v0.1.1) with
 `cargo install --git https://github.com/rust-edu/rust-edu-cms --tag v0.1.1 --locked edu-site`.
+
+Include the package name `edu-site` even with `--bin edu-cms`. On revisions that include `edu-demo`,
+`cargo install --git` needs the package name because both packages provide binaries.
 
 ```sh
 cargo install --git https://github.com/rust-edu/rust-edu-cms --tag v0.2.2 --locked --bin edu-cms edu-site

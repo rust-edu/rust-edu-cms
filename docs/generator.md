@@ -62,8 +62,8 @@ flowchart LR
     again on a request after a change, and showing the errors, if any, instead of the page. It answers only at an IP
     address or `localhost`, also with `--bind`, so that a page of another site cannot read the drafts by pointing its
     own domain at your computer.
-- `crates/demo` (`edu-demo`) is a tool of this repository, not part of the generator or of a release: it records the
-  GIFs of the README. So far it has only their encoder, `gif.rs`: GIF89a with one palette and LZW compression.
+- `crates/demo` (`edu-demo`) will record GIFs for the README. For now it provides only `gif.rs`, a GIF89a encoder
+  with one palette and LZW compression. Releases exclude this tool.
 
 ```mermaid
 flowchart LR
