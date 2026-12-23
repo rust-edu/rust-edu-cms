@@ -1,9 +1,21 @@
+//! The dashboard of `edu-cms`. It draws a frame, then reads one action a line and draws the next
+//! frame after each: the menu, the report of the last check or build, and a prompt.
+
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
-use edu_site::{Command, Drafts, Options};
+use crate::{Command, Drafts, Options};
 
 const PAGE_LINES: usize = 8;
+
+/// How the dashboard starts each frame, the first one too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Redraw {
+    /// On a cleared screen, for a terminal that knows the escape sequences `ESC [2J` and `ESC [H`.
+    Clear,
+    /// After what is already there, without escape sequences, as for `TERM=dumb`.
+    Append,
+}
 
 struct Results {
     heading: String,
@@ -12,15 +24,15 @@ struct Results {
 }
 
 impl Results {
-    fn run(label: &str, command: &Command, site: &Path) -> Self {
+    fn run(label: &str, command: &Command, root: &Path) -> Self {
         let mut output = Vec::new();
-        let (status, text) = match edu_site::run(command, site, &mut output) {
+        let (status, text) = match crate::run(command, root, &mut output) {
             Ok(()) => ("passed", String::from_utf8_lossy(&output).into_owned()),
-            Err(error) => ("failed", edu_site::report_for("edu-cms", &error)),
+            Err(error) => ("failed", crate::report_for("edu-cms", &error)),
         };
         Self {
             heading: format!("{label} {status}"),
-            lines: text.lines().map(edu_site::printable).collect(),
+            lines: text.lines().map(crate::printable).collect(),
             page: 0,
         }
     }
@@ -51,20 +63,28 @@ impl Results {
     }
 }
 
-pub(super) fn run(
-    site: &Path,
+/// Runs the dashboard of `edu-cms` on the site in `root`, until the action `q` or the end of
+/// `input`. Its `Site` line shows `directory`, which need not be `root`, with each control
+/// character as its escape.
+///
+/// The dashboard writes a whole frame and flushes `out` before it asks `input` for a line. It
+/// shows the errors of the site, and returns only those of reading `input` or writing `out`.
+pub fn run_dashboard(
+    root: &Path,
+    directory: &Path,
     mut input: impl BufRead,
     out: &mut impl Write,
-    redraw: bool,
+    redraw: Redraw,
 ) -> io::Result<()> {
-    let directory = edu_site::printable(&site.display().to_string());
+    let directory = crate::printable(&directory.display().to_string());
     let mut drafts = Drafts::Exclude;
     let mut results: Option<Results> = None;
     let mut notice = None;
     let mut choice = String::new();
     loop {
-        if redraw {
-            out.write_all(b"\x1b[2J\x1b[H")?;
+        match redraw {
+            Redraw::Clear => out.write_all(b"\x1b[2J\x1b[H")?,
+            Redraw::Append => {}
         }
         let setting = match drafts {
             Drafts::Include => "included",
@@ -90,13 +110,13 @@ pub(super) fn run(
             return writeln!(out);
         }
         match choice.trim() {
-            "c" | "check" => results = Some(Results::run("Check", &Command::Check, site)),
+            "c" | "check" => results = Some(Results::run("Check", &Command::Check, root)),
             "b" | "build" => {
                 let command = Command::Build(Options {
                     drafts,
                     base_url: None,
                 });
-                results = Some(Results::run("Build", &command, site));
+                results = Some(Results::run("Build", &command, root));
             }
             "d" | "drafts" => {
                 drafts = match drafts {

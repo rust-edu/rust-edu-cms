@@ -1,12 +1,10 @@
-mod tui;
-
 use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
 use std::iter;
 use std::path::Path;
 use std::process::ExitCode;
 
-use edu_site::{Command, Error, Options, UsageError};
+use edu_site::{Command, Error, Options, Redraw, UsageError};
 
 const HELP: &str = "\
 Usage: edu-cms [tui]
@@ -67,9 +65,13 @@ fn main() -> ExitCode {
                 );
                 return ExitCode::from(2);
             }
-            let redraw = std::env::var_os("TERM").is_some_and(|term| term != "dumb");
-            let result = std::env::current_dir()
-                .and_then(|cwd| tui::run(&cwd, input.lock(), &mut out, redraw));
+            let redraw = match std::env::var_os("TERM") {
+                Some(term) if term != "dumb" => Redraw::Clear,
+                Some(_) | None => Redraw::Append,
+            };
+            let result = std::env::current_dir().and_then(|cwd| {
+                edu_site::run_dashboard(&cwd, &cwd, input.lock(), &mut out, redraw)
+            });
             if let Err(error) = result {
                 let _ = writeln!(io::stderr().lock(), "edu-cms: terminal I/O failed: {error}");
                 return ExitCode::FAILURE;

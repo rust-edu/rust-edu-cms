@@ -159,6 +159,22 @@ pub fn check_site(root: &Path, out: &mut impl Write) -> Result<(), Error> {
 }
 ```
 
+`edu_site::run_dashboard` runs the dashboard of `edu-cms` on any input and output. It takes the site root, the
+directory to show on the `Site` line, the input, the output, and a `Redraw` that says whether to clear the
+screen before each frame. For example, this function opens it in a terminal.
+
+```rust
+use std::io;
+use std::path::Path;
+
+use edu_site::Redraw;
+
+pub fn open_dashboard(root: &Path) -> io::Result<()> {
+    let (input, mut out) = (io::stdin().lock(), io::stdout().lock());
+    edu_site::run_dashboard(root, root, input, &mut out, Redraw::Clear)
+}
+```
+
 The other packages work as path dependencies in the same way.
 
 | Package | Source | Entry points |
@@ -170,8 +186,8 @@ The other packages work as path dependencies in the same way.
 ## Change the generator
 
 Run the checks from the repository root. `rust-toolchain.toml` selects Rust for the workspace checks.
-The dashboard tests run the CLI in a pseudo-terminal that `script` opens: util-linux's on Linux, or the system's
-own on macOS and FreeBSD.
+The terminal tests of the dashboard run the CLI in a pseudo-terminal that `script` opens: util-linux's on Linux,
+or the system's own on macOS and FreeBSD.
 The release-workflow tests and the cooldown guard use Mike Farah's `yq` v4 to read YAML. The offline release
 retry tests use `jq`. Install both with `brew install yq jq` on macOS. The cooldown guard uses `curl` to fetch
 publication dates for changed pins.
