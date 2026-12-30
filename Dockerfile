@@ -5,7 +5,7 @@
 # digests pin the images, since tags are re-pushed.
 FROM scratch AS generator
 
-FROM rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS compiler
+FROM rust:1.100.1-alpine3.24@sha256:8dff9d92dbf2ec89a5f1dca2cc9f1e8fff245268023e8697a1c219c5c175f31d AS compiler
 WORKDIR /build
 COPY --from=generator Cargo.toml Cargo.lock ./
 COPY --from=generator crates/ crates/
@@ -39,7 +39,7 @@ CMD ["/usr/local/bin/edu-cms", "serve", "--drafts", "--bind", "0.0.0.0:1111"]
 
 # The website's check stage ran its feed test in /src, which copies /src/rust-toolchain.toml; the
 # released images carry the file there.
-FROM busybox:1.38.0-musl@sha256:80e38f9a1b39188b8bdb28879178edb322a4402b081a9aedda1924609decd6f6 AS runtime
+FROM busybox:1.38.0-musl@sha256:d08c8fa1bd2ff48a2e28bab531d5076edf66eed42730a526557206210ebe529c AS runtime
 COPY --from=compiler /out/ /
 WORKDIR /site
 ENTRYPOINT ["/usr/local/bin/edu-cms"]
